@@ -177,3 +177,63 @@ class TestAnalytics(CashVarianceCase):
         for kind in ['list','search','pivot','graph','form']:
             self.assertTrue(self.report.get_view(view_type=kind)['arch'])
         self.assertTrue(self.report.dashboard_options()['stores'])
+
+    def test_t180_t186_t189_verified_historical_fixture(self):
+        # Trusted identity fixture only: native POS has no exclusive custody
+        # source. Financial records still originate in real native closings.
+        from ..models.foundation import Review, Snapshot
+        r=self.cases[0]
+        super(Review,r.sudo()).write({'attribution':'single','cashier_user_id':self.cashier.id,
+                                      'cashier_identity':'Reserved verified identity user:%s' % self.cashier.id})
+        super(Snapshot,r.snapshot_id.sudo()).write({'attribution':'single'})
+        self.env.flush_all()
+        d=self.data(cashier_user_id=self.cashier.id)
+        self.assertEqual(d['counts']['captured'],1)
+        self.assertEqual(d['currencies'][0]['shortage'],50)
+        self.cashier.sudo().active=False
+        self.config.sudo().active=False
+        self.assertEqual(self.data(cashier_user_id=self.cashier.id)['currencies'][0]['shortage'],50)
+        self.assertIn(self.config.id,[s['id'] for s in self.report.dashboard_options()['stores']])
+
+    def test_t184_t221_mixed_native_currencies(self):
+        # CommonPosTest supplies an actual EUR register and native cash method.
+        original=self.config
+        self.config=self.pos_config_eur
+        self.config.sudo().write({'variance_enabled':True,'variance_tolerance':5,
+            'variance_user_ids':[Command.set([self.env.uid,self.manager.id,self.supervisor.id])]})
+        self.config.open_ui()
+        self.session=self.config.current_session_id
+        self.session.set_opening_control(0,'')
+        old_method=self.cash_payment_method
+        self.cash_payment_method=self.session.payment_method_ids.filtered(lambda m:m.type=='cash')
+        self.assertEqual(len(self.cash_payment_method),1)
+        self._close(100,90)
+        self.cash_payment_method=old_method
+        self.config=original
+        f=dict(self.filters); f.pop('config_id')
+        d=self.report.dashboard_data(f)
+        self.assertEqual(len(d['currencies']),2)
+        self.assertEqual(sorted(c['shortage'] for c in d['currencies']),[10,68])
+        with self.assertRaises(ValidationError): self.report._read_group([],[],['net:sum'])
+        with self.assertRaises(ValidationError): self.report._read_grouping_sets([],[[],['currency_id']],['net:sum'])
+        self.assertEqual(len(self.report._read_group([],['currency_id'],['net:sum'])),2)
+
+    def test_t197_t198_multiple_children_do_not_duplicate(self):
+        import base64
+        r=self.cases[0].with_user(self.supervisor)
+        for n in range(3):
+            r.action_upload_evidence('extra-%s.txt' % n,base64.b64encode(b'Count supporting document').decode(),'Additional original closing count documentation.')
+        self.assertEqual(self.metric()['captured'],5)
+        self.assertEqual(self.metric()['shortage'],68)
+
+    def test_t203_t204_cross_store_and_company(self):
+        outsider=self.scoped_user('manager','p04_no_store',stores=False)
+        self.assertFalse(self.report.with_user(outsider).search([]))
+        with self.assertRaises(AccessError): self.report.with_user(outsider).dashboard_data(self.filters)
+        company=self.env['res.company'].sudo().create({'name':'P04 Foreign analytics company'})
+        foreign=self.scoped_user('manager','p04_foreign',stores=False,company=company)
+        self.assertFalse(self.report.with_user(foreign).search([]))
+        self.manager.sudo().write({'company_ids':[Command.link(company.id)]})
+        # Authorized company membership does not implicitly authorize its stores;
+        # inactive company context must also remain effective.
+        with self.assertRaises(AccessError): self.report.dashboard_data(dict(self.filters,company_id=company.id))
