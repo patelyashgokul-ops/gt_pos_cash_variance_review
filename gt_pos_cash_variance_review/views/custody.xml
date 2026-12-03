@@ -27,4 +27,7 @@
   <record id="custody_config_form" model="ir.ui.view"><field name="name">pos.config.custody</field><field name="model">pos.config</field><field name="inherit_id" ref="variance_config_form"/>
     <field name="arch" type="xml"><xpath expr="//field[@name='variance_enabled']" position="after"><field name="variance_custody_enabled" invisible="not variance_enabled"/></xpath></field>
   </record>
+  <record id="custody_review_form" model="ir.ui.view"><field name="name">cash.variance.custody.link</field><field name="model">gt.pos.cash.variance</field><field name="inherit_id" ref="review_form"/>
+    <field name="arch" type="xml"><xpath expr="//field[@name='attribution']" position="after"><field name="custody_id" invisible="not custody_id"/></xpath></field>
+  </record>
 </odoo>

@@ -244,6 +244,13 @@ class Session(models.Model):
 
 class Review(models.Model):
     _inherit='gt.pos.cash.variance'
+    custody_id=fields.Many2one(ROOT,string='Original Drawer Custody',compute='_compute_custody',readonly=True)
+
+    @api.depends('snapshot_id.provenance')
+    def _compute_custody(self):
+        for review in self:
+            source=json.loads(review.snapshot_id.provenance or '{}').get('source',{})
+            review.custody_id=source.get('custody',{}).get('id',False)
 
     def _attribution_data(self, session, orders):
         result=super()._attribution_data(session,orders)
