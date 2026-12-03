@@ -10,6 +10,9 @@ from .common import CashVarianceCase
 class TestBrowser(CashVarianceCase, HttpCase):
     def test_browser_closing_and_smart_button(self):
         self.order(1000)
+        pos_session = self.session
+        # HttpCase reserves self.session for its HTTP authentication session.
+        self.session = None
         code = """
             (async () => {
                 const response = await fetch('/web/dataset/call_kw/pos.session/close_session_from_ui', {
@@ -22,10 +25,10 @@ class TestBrowser(CashVarianceCase, HttpCase):
                 if (!payload.result?.status) throw new Error(JSON.stringify(payload));
                 console.log('test successful');
             })();
-        """ % (self.session.id, self.cash_payment_method.id)
+        """ % (pos_session.id, self.cash_payment_method.id)
         self.browser_js('/odoo', code, login=self.env.user.login, timeout=120)
-        self.session.invalidate_recordset()
-        review = self.engine.search([('session_id', '=', self.session.id)])
+        pos_session.invalidate_recordset()
+        review = self.engine.search([('session_id', '=', pos_session.id)])
         self.assertEqual(review.variance, -25)
         self.assertTrue(review.finalized)
         original = ChromeBrowser._wait_code_ok
@@ -36,7 +39,7 @@ class TestBrowser(CashVarianceCase, HttpCase):
             return result
 
         with patch.object(ChromeBrowser, '_wait_code_ok', screenshot_after):
-            self.browser_js('/odoo/action-point_of_sale.action_pos_session/%s' % self.session.id,
+            self.browser_js('/odoo/action-point_of_sale.action_pos_session/%s' % pos_session.id,
                 """(async () => {
                     const waitFor = async (selector) => {
                         for (let i=0; i<900; i++) {

@@ -34,8 +34,11 @@ class Session(models.Model):
             session.variance_capture_issue = session.sudo().variance_issue_receipt if allowed else False
 
     def _search_variance_issue(self, operator, value):
-        return [('variance_status_receipt', operator, value), ('config_id.variance_user_ids', 'in', [self.env.uid]),
-                ('company_id', 'in', self.env.companies.ids)]
+        # Search the private receipt only within the caller's explicit scope.
+        # Returning IDs keeps the outer native session record rules effective.
+        matches = self.sudo().search([('variance_status_receipt', operator, value),
+            ('config_id.variance_user_ids', 'in', [self.env.uid]), ('company_id', 'in', self.env.companies.ids)])
+        return [('id', 'in', matches.ids)]
 
     @api.model_create_multi
     def create(self, vals_list):

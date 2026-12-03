@@ -51,4 +51,12 @@
             <filter name="single" string="Single Cashier" domain="[('attribution','=','single')]"/>
         </xpath></field>
     </record>
+    <record id="variance_review_capture_list" model="ir.ui.view">
+        <field name="name">cash.variance.capture.list</field><field name="model">gt.pos.cash.variance</field>
+        <field name="inherit_id" ref="review_list"/>
+        <field name="arch" type="xml"><xpath expr="//field[@name='classification']" position="before">
+            <field name="direction" widget="badge" decoration-danger="direction == 'shortage'" decoration-warning="direction == 'overage'" decoration-success="direction == 'matched'"/>
+            <field name="finalized" optional="hide"/>
+        </xpath></field>
+    </record>
 </odoo>

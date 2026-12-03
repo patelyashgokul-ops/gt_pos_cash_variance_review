@@ -140,6 +140,8 @@ class TestIntegration(CashVarianceCase):
         self.test_t52_no_native_exclusive_custody()
 
     def test_t56_no_employee_identity(self):
+        if self.env['ir.module.module'].sudo().search([('name', '=', 'pos_hr')]).state != 'installed':
+            self.assertNotIn('employee_id', self.env['pos.order']._fields)
         review = self.close()
         self.assertEqual(review.attribution, 'unknown')
         self.assertFalse(review.cashier_user_id)
@@ -331,6 +333,7 @@ class TestIntegration(CashVarianceCase):
         result = self.engine.sudo()._capture(self.session.sudo(), _data=data)
         self.assertEqual(result['code'], 'finalized_source_integrity_exception')
         self.assertEqual((review.actual, len(review.snapshot_ids)), (975, 1))
+        self.assertEqual(self.session.sudo().variance_capture_issue, 'finalized_source_integrity_exception')
 
     def test_diagnostics_store_scope(self):
         self.test_t38_backend_no_count()
@@ -340,3 +343,36 @@ class TestIntegration(CashVarianceCase):
             self.assertEqual(bool(source.variance_capture_issue), stores)
             found = source.search([('id', '=', self.session.id), ('variance_capture_status', '=', 'issue')])
             self.assertEqual(bool(found), stores)
+
+    def test_daily_accounted_source_not_reconstructed(self):
+        self.order(1000)
+        self.session._validate_session_accounting()
+        self.assertTrue(self.session.close_session_from_ui({self.cash_payment_method.id: 975})['status'])
+        self.assertEqual(self.session.sudo().variance_capture_issue, 'accounting_already_started')
+        self.assertFalse(self.engine.search([('session_id', '=', self.session.id)]))
+        with self.assertRaises(UserError):
+            self.session.action_retry_variance_capture()
+
+    def test_incompatible_cash_currency(self):
+        currency = self.env.ref('base.EUR')
+        if currency == self.session.currency_id:
+            currency = self.env.ref('base.GBP')
+        currency.active = True
+        self.cash_payment_method.journal_id.sudo().currency_id = currency
+        result = self.engine._source_data(self.session, {self.cash_payment_method.id: 0})
+        self.assertEqual(result['code'], 'incompatible_cash_currency')
+
+    def test_logged_employees_without_order_identity(self):
+        first, second = self.employee('Logged A'), self.employee('Logged B')
+        self.session.employee_id = first
+        self.session.flush_recordset()
+        self.session.employee_id = second
+        review = self.close()
+        self.assertEqual(review.attribution, 'shared')
+        self.assertEqual(set(review.participant_employee_ids), {first.id, second.id})
+
+    def test_negative_net_cash(self):
+        self.order(-100)
+        review = self.close(0, sale=None)
+        self.assertEqual(review.snapshot_id.net_cash_payments, -100)
+        self.assertEqual((review.expected, review.variance), (-100, 100))

@@ -163,9 +163,9 @@ class Review(models.Model):
     def _source_data(self, session, payment_method_closing=None):
         """Private adapter for the exact native closing RPC mapping; never an RPC endpoint.
 
-        Phase 2 calls this before native accounting. The count is the operator's
+        The native closing adapter calls this before accounting. The count is the operator's
         native closing input, not a computed balance or a client-supplied expected amount.
-        No live closing override is installed in Phase 1.
+        Adjusted closing balances are never used to reconstruct this payload.
         """
         self._authorize_capture(session)
         if not session.config_id.variance_enabled:
@@ -193,7 +193,7 @@ class Review(models.Model):
         # Narrow sudo read after company/store/role authorization, never a new ACL.
         journal = methods.sudo().journal_id
         if (journal.company_id != session.company_id or
-                (journal.currency_id and journal.currency_id != session.currency_id)):
+                (journal.currency_id or journal.company_id.currency_id) != session.currency_id):
             return {'supported': False, 'code': 'incompatible_cash_currency'}
         lines = session.sudo().bank_statement_line_ids
         if session.sudo().sale_move_ids or session.sudo().refund_move_ids or session.sudo().correction_move_ids:
@@ -233,7 +233,8 @@ class Review(models.Model):
                                 started_at=str(session.start_at), statement=session.bank_statement_id.id,
                                 cash_method=methods.id, opening_adjustments=opening_adjustments, orders=sorted(orders.ids),
                                 payments=[dict(id=p.id, order=p.pos_order_id.id, method=p.payment_method_id.id, amount=p.amount) for p in orders.payment_ids.sorted('id')],
-                                operators=sorted(operators), employees=sorted(employee_ids), moves=native['moves']),
+                                operators=sorted(operators), employees=sorted(employee_ids),
+                                moves=[{key: move[key] for key in ('id', 'amount', 'date') if key in move} for move in native['moves']]),
                     provenance='Native get_closing_control_data before accounting; explicit native closing payload count')
 
     @api.model
@@ -297,6 +298,8 @@ class Review(models.Model):
             if existing:
                 return dict(supported=True, review=review, snapshot=existing, created=False)
             if review.finalized:
+                session._variance_write({'variance_capture_status': 'issue',
+                                         'variance_capture_issue': 'finalized_source_integrity_exception'})
                 return dict(supported=False, code='finalized_source_integrity_exception')
         with self.env.cr.savepoint():
             if not review:
