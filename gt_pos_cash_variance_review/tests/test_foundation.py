@@ -55,6 +55,8 @@ class TestFoundation(CommonPosTest):
                 review.write(values)
 
     def test_backend_views(self):
+        from odoo import Command
+        self.env.user.sudo().write({'group_ids': [Command.link(self.env.ref('gt_pos_cash_variance_review.group_manager').id)]})
         review = self.env['gt.pos.cash.variance']
         for kind in ['list', 'form', 'search']:
             view = self.env.ref('gt_pos_cash_variance_review.review_' + kind)
