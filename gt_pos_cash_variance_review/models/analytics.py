@@ -179,7 +179,7 @@ class Analysis(models.Model):
             ('company_id', 'in', self.env.companies.ids), ('variance_user_ids', 'in', [self.env.uid])])
         for key in ('company_id', 'config_id', 'currency_id', 'cashier_user_id'):
             value = f.get(key)
-            if value in (None, False, ''):
+            if value is None or value is False or value == '':
                 f.pop(key, None)
                 continue
             if type(value) is not int or value <= 0:
@@ -195,7 +195,7 @@ class Analysis(models.Model):
             domain.append((key, '=', value))
         for key in ('attribution', 'classification', 'state'):
             value = f.get(key)
-            if value:
+            if value is not None and value is not False and value != '':
                 if not isinstance(value, str) or value not in dict(self._fields[key].selection):
                     raise ValidationError(self.env._('Invalid selection filter.'))
                 domain.append((key, '=', value))
@@ -317,11 +317,11 @@ class Analysis(models.Model):
                    'pending': [('state', 'in', list(PENDING))], 'approved': [('state', '=', 'approved')],
                    'rejected': [('state', '=', 'rejected')], 'awaiting': [('state', '=', 'review')],
                    'required': [('required', '=', 1)], 'matched': [('matched', '=', 1)]}
-        if metric not in allowed:
+        if not isinstance(metric, str) or metric not in allowed:
             raise ValidationError(self.env._('Unsupported drill-down.'))
         domain += allowed[metric]
         group = {'store': 'config_id', 'cashier': 'cashier_key', 'reason': 'reason_label', 'status': 'state', 'trend': 'closing_at:month'}
-        if dimension is not None and dimension not in group:
+        if dimension is not None and (not isinstance(dimension, str) or dimension not in group):
             raise ValidationError(self.env._('Unsupported report dimension.'))
         return {'type': 'ir.actions.act_window', 'name': self.env._('Original Cash Variance Analysis'),
                 'res_model': self._name, 'view_mode': 'list,pivot,graph,form', 'domain': domain,

@@ -145,7 +145,7 @@ class TestAnalytics(CashVarianceCase):
         company=self.env['res.company'].sudo().create({'name':'P04 Unauthorized'})
         for f in [{'company_id':company.id},{'config_id':999999},{'cashier_user_id':self.cashier.id},{'currency_id':999999}]:
             with self.subTest(filters=f), self.assertRaises(AccessError): self.data(**f)
-        for f in [{'domain':[]},{'config_id':True},{'state':'bad'},{'grouping':'hour'},{'min_shortage_amount':float('inf')},{'date_from':'bad'}]:
+        for f in [{'domain':[]},{'config_id':True},{'config_id':0},{'state':0},{'state':'bad'},{'grouping':'hour'},{'min_shortage_amount':float('inf')},{'date_from':'bad'}]:
             with self.subTest(filters=f), self.assertRaises(ValidationError): self.data(**f)
         with self.assertRaises(AccessError): self.report.with_user(self.cashier).dashboard_data(self.filters)
 
