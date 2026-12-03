@@ -197,3 +197,12 @@ class TestCustody(CashVarianceCase):
         action=self.custody.with_user(self.cashier).action_open_statement()
         wizard=self.env['gt.pos.cash.custody.wizard'].with_user(self.cashier).with_context(action['context']).create({'operation':'declare','notes':NOTES})
         with self.assertRaises(ValidationError):wizard.action_execute()
+
+    def test_wizard_uses_native_binary_document(self):
+        wizard=self.env['gt.pos.cash.custody.wizard'].with_user(self.witness).create({
+            'session_id':self.session.id,'operation':'propose','custodian_id':self.cashier.id,
+            'drawer_label':'Wizard drawer seal001','notes':NOTES,'filename':'opening.txt','document':DOC,'acknowledged':True})
+        action=wizard.action_execute()
+        custody=self.service.browse(action['res_id'])
+        self.assertEqual(custody.state,'proposed')
+        self.assertEqual(custody.event_ids.attachment_id.raw,base64.b64decode(DOC))

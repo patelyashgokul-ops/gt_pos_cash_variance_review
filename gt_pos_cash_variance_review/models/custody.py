@@ -336,7 +336,7 @@ class CustodyWizard(models.TransientModel):
         self.ensure_one()
         if self.create_uid!=self.env.user:raise AccessError('Use your own statement dialog.')
         if not self.acknowledged:raise ValidationError('Confirm your personal custody statement.')
-        data=self.document.decode() if isinstance(self.document,bytes) else self.document
+        data=self.document.to_base64() if self.document else False
         service=self.env[ROOT]
         if self.operation=='propose':
             identity=service.action_propose(self.session_id.id,self.custodian_id.id,self.drawer_label,self.notes,self.filename,data)
