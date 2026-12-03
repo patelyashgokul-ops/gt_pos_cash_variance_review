@@ -570,7 +570,7 @@ class TestWorkflow(CashVarianceCase):
 
     def test_three_stores_two_companies(self):
         """Actual native records in A1, A2 and B1, with independent scopes."""
-        other_company=self._create_company(name='Phase 3 Company B',currency_id=self.env.company.currency_id.id)
+        other_company=self._create_company(name='Phase 3 automated Company B %s' % self.env.uid,currency_id=self.env.company.currency_id.id)
         buser=self.scoped_user('manager','manager_b1',stores=False,company=other_company)
         a2user=self.scoped_user('manager','manager_a2',stores=False)
         a2=self.env['pos.config'].sudo().create({'name':'Store A2','variance_user_ids':[Command.link(a2user.id)]})
