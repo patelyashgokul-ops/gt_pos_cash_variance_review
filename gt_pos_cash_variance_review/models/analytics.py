@@ -149,7 +149,7 @@ class Analysis(models.Model):
         self.check_access('read')
         self.review_id.check_access('read')
         return {'type': 'ir.actions.act_window', 'name': self.name, 'res_model': ROOT,
-                'res_id': self.review_id.id, 'view_mode': 'form'}
+                'res_id': self.review_id.id, 'view_mode': 'form', 'views': [(False, 'form')]}
 
     @api.model
     def _authorize(self):
@@ -318,7 +318,8 @@ class Analysis(models.Model):
         f, domain, stores, _ = self._filters(filters)
         if metric == 'issues':
             return {'type': 'ir.actions.act_window', 'name': self.env._('Capture Issues'), 'res_model': 'pos.session',
-                    'view_mode': 'list,form', 'domain': self._issue_domain(f, domain, stores)}
+                    'view_mode': 'list,form', 'views': [(False, 'list'), (False, 'form')],
+                    'domain': self._issue_domain(f, domain, stores)}
         allowed = {'captured': [], 'shortage': [('variance', '<', 0)], 'overage': [('variance', '>', 0)],
                    'pending': [('state', 'in', list(PENDING))], 'approved': [('state', '=', 'approved')],
                    'rejected': [('state', '=', 'rejected')], 'awaiting': [('state', '=', 'review')],
@@ -331,6 +332,7 @@ class Analysis(models.Model):
             raise ValidationError(self.env._('Unsupported report dimension.'))
         return {'type': 'ir.actions.act_window', 'name': self.env._('Original Cash Variance Analysis'),
                 'res_model': self._name, 'view_mode': 'list,pivot,graph,form', 'domain': domain,
+                'views': [(False, v) for v in ('list', 'pivot', 'graph', 'form')],
                 'context': {'group_by': group[dimension]} if dimension else {}}
 
 
