@@ -82,4 +82,4 @@ class TestFoundation(CommonPosTest):
     def test_t01_installation(self):
         module = self.env['ir.module.module'].sudo().search([('name', '=', 'gt_pos_cash_variance_review')])
         self.assertEqual(module.state, 'installed')
-        self.assertEqual(module.latest_version, '20.0.3.0.0')
+        self.assertEqual(module.latest_version, '20.0.4.0.0')

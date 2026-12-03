@@ -4,7 +4,7 @@ import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { _t } from "@web/core/l10n/translation";
 import { formatMonetary, formatFloat } from "@web/views/fields/formatters";
-import { DateTime } from "luxon";
+const { DateTime } = luxon;
 
 const MODEL = "gt.pos.cash.variance.analysis";
 export class CashVarianceDashboard extends Component {
@@ -107,6 +107,17 @@ export class CashVarianceDashboard extends Component {
         const rows = (this.state.data?.stores || []).filter(r => r.currency_id.id === currency).sort((a, b) => b.shortage - a.shortage).slice(0, 10);
         const max = Math.max(1, ...rows.map(r => r.shortage));
         return rows.map(r => ({ ...r, width: (100 * r.shortage / max) + "%" }));
+    }
+    get trendChart() {
+        const currency = this.state.data?.filters.currency_id || this.state.data?.currencies[0]?.id;
+        const rows = (this.state.data?.trend || []).filter(r => r.currency_id === currency);
+        const max = Math.max(1, ...rows.flatMap(r => r.metrics ? [r.metrics.shortage, r.metrics.overage] : []));
+        return rows.map(r => ({ ...r, shortageHeight: (r.metrics ? 100 * r.metrics.shortage / max : 0) + "%", overageHeight: (r.metrics ? 100 * r.metrics.overage / max : 0) + "%" }));
+    }
+    get statusChart() {
+        const rows = this.state.data?.statuses || [];
+        const max = Math.max(1, ...rows.map(r => r.captured));
+        return rows.map(r => ({ ...r, width: (100 * r.captured / max) + "%" }));
     }
 }
 registry.category("actions").add("gt_pos_cash_variance_dashboard", CashVarianceDashboard);
