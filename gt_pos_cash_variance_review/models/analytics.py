@@ -1,4 +1,4 @@
-"""One authorized reporting row per finalized native closing, first snapshot only.
+"""One authorized reporting row per finalized native closing and frozen snapshot.
 
 The SQL view has no public query parameters. ORM ir.access restrictions apply to
 every search/aggregate/export; no sudo is used in the analytics service.
@@ -79,8 +79,8 @@ class Analysis(models.Model):
 
     def init(self):
         tools.drop_view_if_exists(self.env.cr, self._table)
-        # Correlated indexed LIMIT queries cannot duplicate sessions. Historical
-        # classification is already currency-rounded by the capture engine.
+        # Successful native closing freezes review.snapshot_id. Earlier private
+        # previews may exist, but are not the authoritative original closing.
         self.env.cr.execute('''CREATE VIEW gt_pos_cash_variance_analysis AS
           SELECT r.id, r.id AS review_id, r.name, r.session_id, r.config_id,
             r.company_id, r.currency_id, r.closing_at, s.captured_at AS opened_at,
@@ -108,8 +108,7 @@ class Analysis(models.Model):
             (r.state='review')::int AS awaiting, (r.state='approved')::int AS approved,
             (r.state='rejected')::int AS rejected
           FROM gt_pos_cash_variance r
-          JOIN LATERAL (SELECT * FROM gt_pos_cash_variance_snapshot sn
-                        WHERE sn.review_id=r.id ORDER BY revision,id LIMIT 1) s ON true
+          JOIN gt_pos_cash_variance_snapshot s ON s.id=r.snapshot_id
           LEFT JOIN gt_pos_cash_variance_submission sub ON sub.id = CASE WHEN r.state='approved'
              THEN (SELECT d.submission_id FROM gt_pos_cash_variance_decision d
                    WHERE d.review_id=r.id AND d.decision='approve' ORDER BY d.id DESC LIMIT 1)
@@ -381,9 +380,10 @@ class InvestigationReport(models.AbstractModel):
         docs.check_access('read')
         if len(docs) != len(set(docids)):
             raise AccessError(self.env._('Investigation is unavailable.'))
-        originals = self.env[ROOT + '.snapshot'].search([('review_id', 'in', docs.ids)], order='revision,id')
+        if any(not r.finalized or not r.closing_at or not r.snapshot_id.count_available for r in docs):
+            raise ValidationError(self.env._('Only finalized original POS closing snapshots can be printed.'))
         return {'doc_ids': docs.ids, 'doc_model': ROOT, 'docs': docs,
-                'originals': {r.id: originals.filtered(lambda s: s.review_id == r)[:1] for r in docs}}
+                'originals': {r.id: r.snapshot_id for r in docs}}
 
 
 class ReviewIndexes(models.Model):
