@@ -560,12 +560,16 @@ class Session(models.Model):
             if review.state == 'explanation' and not review.owner_id:
                 users = self.config_id.sudo().variance_user_ids.filtered('active').sorted('id')
                 owners = users.filtered(lambda u: any(u.has_group(PREFIX+'group_'+r) for r in ('supervisor','manager')))
-                if review.attribution == 'single' and review.cashier_user_id in users:
+                if (review.attribution == 'single' and review.cashier_user_id in users
+                        and review.cashier_user_id.has_group(PREFIX+'group_cashier')):
                     owners = review.cashier_user_id | owners
                 operators = data['source'].get('operators', [])
                 candidates = users.filtered(lambda u: u.has_group(PREFIX+'group_manager') and u.id not in operators and u != owners[:1])
                 review._persist({'owner_id':owners[:1].id, 'reviewer_id':candidates[:1].id})
-                review._event('investigation_assigned', notes='Initial assignment to explicitly authorized store users; approval remains independent.')
+                if owners:
+                    review._event('investigation_assigned', notes='Initial assignment to explicitly authorized store users; approval remains independent.')
+                else:
+                    review._event('investigation_assignment_required', notes='No eligible authorized investigator is available; investigation remains pending explanation.')
                 review._sync_activity()
         return result
 
