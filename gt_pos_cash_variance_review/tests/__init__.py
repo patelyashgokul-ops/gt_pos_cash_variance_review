@@ -1,2 +1,3 @@
 from . import test_foundation, test_engine
 from . import test_integration
+from . import test_browser
