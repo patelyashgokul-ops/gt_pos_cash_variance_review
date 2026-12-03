@@ -20,7 +20,8 @@ class TestWorkflow(CashVarianceCase):
         self.cashier = self.scoped_user('cashier', 'phase3_cashier')
         self.auditor = self.scoped_user('auditor', 'phase3_auditor')
         self.config.sudo().variance_tolerance = 5
-        self.order(1000)
+        self.order(600, user=self.investigator)
+        self.order(400, user=self.cashier)
         self.assertTrue(self.session.close_session_from_ui({str(self.cash_payment_method.id): 950})['status'])
         self.review = self.engine.search([('session_id', '=', self.session.id)])
         self.case = self.review.with_user(self.investigator)
@@ -102,23 +103,10 @@ class TestWorkflow(CashVarianceCase):
             self.review.with_user(self.cashier).action_submit_explanation(self.reason.id, 'I should not access this case.')
 
     def test_t93_shared_supervisor(self):
-        # Attribution fixture represents capture of reliably shared participation.
-        super(CaptureReview, self.review).write({'attribution':'shared'})
-        from ..models.foundation import Snapshot
-        super(Snapshot, self.review.snapshot_id).write({'attribution':'shared'})
-        # Recompute immutable-source fixture digest consistently for this security test.
-        self._sync_fixture_fingerprint()
         self.submit()
+        self.assertEqual(self.review.attribution,'shared')
         self.assertFalse(self.review.cashier_user_id)
         self.assertEqual(self.review.state,'review')
-
-    def _sync_fixture_fingerprint(self):
-        import hashlib, json
-        from ..models.foundation import Snapshot
-        s=self.review.snapshot_id
-        source=json.loads(self.session.sudo().variance_source)['source']
-        financial={k:s[k] for k in ('opening','net_cash_payments','cash_in','cash_out','expected','actual','count_available','tolerance','variance','absolute_variance')}
-        super(Snapshot,s).write({'fingerprint':hashlib.sha256(json.dumps(dict(financial,source=source,attribution=s.attribution),sort_keys=True,default=str).encode()).hexdigest()})
 
     def test_t94_independent_approval(self):
         self.submit(); self.decide()
@@ -154,12 +142,9 @@ class TestWorkflow(CashVarianceCase):
 
     def test_t100_shared_participant_manager(self):
         self.submit()
-        import json
-        from ..models.foundation import Snapshot
-        snap=self.review.snapshot_id
-        provenance=json.loads(snap.provenance); provenance['source']['operators'].append(self.manager.id)
-        super(Snapshot,snap).write({'provenance':json.dumps(provenance)})
-        with self.assertRaises(AccessError): self.decide()
+        self.cashier.sudo().write({'group_ids':[Command.link(self.env.ref(PREFIX+'group_manager').id)]})
+        self.review.with_user(self.manager).action_assign(self.investigator.id,self.cashier.id)
+        with self.assertRaises(AccessError): self.decide(user=self.cashier)
 
     def test_t101_evidence_integrity(self):
         self.reason.sudo().evidence_required=True

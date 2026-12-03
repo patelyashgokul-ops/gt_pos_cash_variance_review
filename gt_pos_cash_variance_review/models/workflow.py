@@ -155,7 +155,7 @@ class Decision(models.Model):
 class Review(models.Model):
     _name = ROOT
     # Preserve Phase 1/2 database state codes and their established display labels.
-    _inherit = [ROOT, 'mail.activity.mixin']
+    _inherit = [ROOT, 'mail.thread', 'mail.activity.mixin']
     owner_id = fields.Many2one('res.users', readonly=True, ondelete='restrict', string='Investigation owner')
     submission_id = fields.Many2one(ROOT + '.submission', readonly=True, ondelete='restrict')
     submission_ids = fields.One2many(ROOT + '.submission', 'review_id')
@@ -225,7 +225,7 @@ class Review(models.Model):
         target = self.reviewer_id if self.state == 'review' else self.recount_ids[:1].investigator_id if self.state == 'recount' else self.owner_id if self.state == 'explanation' else False
         if target:
             self._eligible(target, reviewer=self.state == 'review')
-            self.env['mail.activity'].sudo().create(dict(res_model_id=self.env['ir.model']._get_id(ROOT),
+            self.env['mail.activity'].sudo().with_context(mail_activity_quick_update=True).create(dict(res_model_id=self.env['ir.model']._get_id(ROOT),
                 res_id=self.id, activity_type_id=activity_type.id, user_id=target.id,
                 summary=dict(review='Cash investigation review required', recount='Cash recount requested', explanation='Cash explanation required')[self.state],
                 date_deadline=fields.Date.context_today(self)))
@@ -482,11 +482,45 @@ class Reason(models.Model):
     _inherit = ROOT + '.reason'
     _scope_code_unique = models.Constraint('UNIQUE NULLS NOT DISTINCT (company_id, code)', 'Reason code must be unique within its company or shared scope.')
 
+    @api.constrains('name', 'code')
+    def _check_reason_text(self):
+        for reason in self:
+            if not reason.name.strip() or not reason.code.strip():
+                raise ValidationError('Reason name and code cannot be blank.')
+
     def write(self, vals):
         if 'company_id' in vals and self.env[ROOT + '.submission'].sudo().search_count([('reason_id', 'in', self.ids)]):
             if any(r.company_id.id != vals['company_id'] for r in self):
                 raise ValidationError('Historical reason scope cannot be changed.')
         return super().write(vals)
+
+
+class Session(models.Model):
+    _inherit = 'pos.session'
+
+    def _variance_finalize(self, data):
+        result = super()._variance_finalize(data)
+        if result:
+            review = self.env[ROOT].sudo().search([('session_id', '=', self.id)], limit=1)
+            if review.state == 'explanation' and not review.owner_id:
+                users = self.config_id.sudo().variance_user_ids.filtered('active').sorted('id')
+                owners = users.filtered(lambda u: any(u.has_group(PREFIX+'group_'+r) for r in ('supervisor','manager')))
+                if review.attribution == 'single' and review.cashier_user_id in users:
+                    owners = review.cashier_user_id | owners
+                operators = data['source'].get('operators', [])
+                candidates = users.filtered(lambda u: u.has_group(PREFIX+'group_manager') and u.id not in operators and u != owners[:1])
+                review._persist({'owner_id':owners[:1].id, 'reviewer_id':candidates[:1].id})
+                review._event('investigation_assigned', notes='Initial assignment to explicitly authorized store users; approval remains independent.')
+                review._sync_activity()
+        return result
+
+    def action_retry_variance_capture(self):
+        result = super().action_retry_variance_capture()
+        review = self.env[ROOT].search([('session_id', '=', self.id)], limit=1)
+        if review:
+            review._event('capture_recovery_attempted')
+            review._event('capture_recovery_completed')
+        return result
 
 
 class Wizard(models.TransientModel):
