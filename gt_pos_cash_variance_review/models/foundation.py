@@ -25,7 +25,16 @@ class Config(models.Model):
 
     def write(self, vals):
         self._check_variance_config(vals)
+        if set(vals) & {'company_id', 'currency_id'}:
+            if self.env['gt.pos.cash.variance'].sudo().search_count([('config_id', 'in', self.ids)]):
+                raise ValidationError('Historical review company and currency cannot be changed.')
         return super().write(vals)
+
+    @api.constrains('variance_user_ids', 'company_id')
+    def _check_variance_users(self):
+        for rec in self:
+            if any(rec.company_id not in user.company_ids for user in rec.variance_user_ids):
+                raise ValidationError('Authorized store users must belong to the store company.')
 
     @api.constrains('variance_tolerance')
     def _check_tolerance(self):
@@ -44,6 +53,12 @@ class Reason(models.Model):
     description = fields.Text()
     sequence = fields.Integer(default=10)
     evidence_required = fields.Boolean()
+
+    def write(self, vals):
+        if 'company_id' in vals and self.env['gt.pos.cash.variance'].sudo().search_count([('reason_id', 'in', self.ids)]):
+            if any(reason.company_id.id != vals['company_id'] for reason in self):
+                raise ValidationError('Historical reason scope cannot be changed.')
+        return super().write(vals)
 
     def unlink(self):
         if self.env['gt.pos.cash.variance'].sudo().search_count([('reason_id', 'in', self.ids)]):
