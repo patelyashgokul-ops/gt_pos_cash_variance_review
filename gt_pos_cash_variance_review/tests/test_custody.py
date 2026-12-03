@@ -1,5 +1,6 @@
 """Real native cash closings with authenticated, independently witnessed custody."""
 import base64
+import hashlib
 import json
 from odoo import Command
 from odoo.tests import tagged
@@ -205,4 +206,5 @@ class TestCustody(CashVarianceCase):
         action=wizard.action_execute()
         custody=self.service.browse(action['res_id'])
         self.assertEqual(custody.state,'proposed')
-        self.assertEqual(custody.event_ids.attachment_id.raw,base64.b64decode(DOC))
+        self.assertEqual(hashlib.sha256(custody.event_ids.attachment_id.raw).hexdigest(),
+                         hashlib.sha256(base64.b64decode(DOC)).hexdigest())
