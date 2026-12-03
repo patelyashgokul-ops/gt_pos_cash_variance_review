@@ -1,0 +1,223 @@
+<odoo>
+  <record id="submission_company" model="ir.access">
+    <field name="name">submission_company</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_submission"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id','in',company_ids)]</field>
+  </record>
+  <record id="submission_store" model="ir.access">
+    <field name="name">submission_store</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_submission"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('review_id.config_id.variance_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="submission_cashier" model="ir.access">
+    <field name="name">submission_cashier</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_submission"/>
+    <field name="operation">r</field>
+    <field name="domain">[('review_id.attribution','=','single'),('review_id.cashier_user_id','=',user.id)]</field>
+    <field name="group_id" ref="group_cashier"/>
+  </record>
+  <record id="submission_supervisor" model="ir.access">
+    <field name="name">submission_supervisor</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_submission"/>
+    <field name="operation">r</field>
+    <field name="domain">[(1,"=",1)]</field>
+    <field name="group_id" ref="group_supervisor"/>
+  </record>
+  <record id="submission_manager" model="ir.access">
+    <field name="name">submission_manager</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_submission"/>
+    <field name="operation">r</field>
+    <field name="domain">[(1,"=",1)]</field>
+    <field name="group_id" ref="group_manager"/>
+  </record>
+  <record id="submission_auditor" model="ir.access">
+    <field name="name">submission_auditor</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_submission"/>
+    <field name="operation">r</field>
+    <field name="domain">[(1,"=",1)]</field>
+    <field name="group_id" ref="group_auditor"/>
+  </record>
+  <record id="evidence_company" model="ir.access">
+    <field name="name">evidence_company</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_evidence"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id','in',company_ids)]</field>
+  </record>
+  <record id="evidence_store" model="ir.access">
+    <field name="name">evidence_store</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_evidence"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('review_id.config_id.variance_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="evidence_cashier" model="ir.access">
+    <field name="name">evidence_cashier</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_evidence"/>
+    <field name="operation">r</field>
+    <field name="domain">[('review_id.attribution','=','single'),('review_id.cashier_user_id','=',user.id)]</field>
+    <field name="group_id" ref="group_cashier"/>
+  </record>
+  <record id="evidence_supervisor" model="ir.access">
+    <field name="name">evidence_supervisor</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_evidence"/>
+    <field name="operation">r</field>
+    <field name="domain">[(1,"=",1)]</field>
+    <field name="group_id" ref="group_supervisor"/>
+  </record>
+  <record id="evidence_manager" model="ir.access">
+    <field name="name">evidence_manager</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_evidence"/>
+    <field name="operation">r</field>
+    <field name="domain">[(1,"=",1)]</field>
+    <field name="group_id" ref="group_manager"/>
+  </record>
+  <record id="evidence_auditor" model="ir.access">
+    <field name="name">evidence_auditor</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_evidence"/>
+    <field name="operation">r</field>
+    <field name="domain">[(1,"=",1)]</field>
+    <field name="group_id" ref="group_auditor"/>
+  </record>
+  <record id="event_company" model="ir.access">
+    <field name="name">event_company</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_event"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id','in',company_ids)]</field>
+  </record>
+  <record id="event_store" model="ir.access">
+    <field name="name">event_store</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_event"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('review_id.config_id.variance_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="event_cashier" model="ir.access">
+    <field name="name">event_cashier</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_event"/>
+    <field name="operation">r</field>
+    <field name="domain">[('review_id.attribution','=','single'),('review_id.cashier_user_id','=',user.id)]</field>
+    <field name="group_id" ref="group_cashier"/>
+  </record>
+  <record id="event_supervisor" model="ir.access">
+    <field name="name">event_supervisor</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_event"/>
+    <field name="operation">r</field>
+    <field name="domain">[(1,"=",1)]</field>
+    <field name="group_id" ref="group_supervisor"/>
+  </record>
+  <record id="event_manager" model="ir.access">
+    <field name="name">event_manager</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_event"/>
+    <field name="operation">r</field>
+    <field name="domain">[(1,"=",1)]</field>
+    <field name="group_id" ref="group_manager"/>
+  </record>
+  <record id="event_auditor" model="ir.access">
+    <field name="name">event_auditor</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_event"/>
+    <field name="operation">r</field>
+    <field name="domain">[(1,"=",1)]</field>
+    <field name="group_id" ref="group_auditor"/>
+  </record>
+  <record id="decision_company" model="ir.access">
+    <field name="name">decision_company</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_decision"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id','in',company_ids)]</field>
+  </record>
+  <record id="decision_store" model="ir.access">
+    <field name="name">decision_store</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_decision"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('review_id.config_id.variance_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="decision_cashier" model="ir.access">
+    <field name="name">decision_cashier</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_decision"/>
+    <field name="operation">r</field>
+    <field name="domain">[('review_id.attribution','=','single'),('review_id.cashier_user_id','=',user.id)]</field>
+    <field name="group_id" ref="group_cashier"/>
+  </record>
+  <record id="decision_supervisor" model="ir.access">
+    <field name="name">decision_supervisor</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_decision"/>
+    <field name="operation">r</field>
+    <field name="domain">[(1,"=",1)]</field>
+    <field name="group_id" ref="group_supervisor"/>
+  </record>
+  <record id="decision_manager" model="ir.access">
+    <field name="name">decision_manager</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_decision"/>
+    <field name="operation">r</field>
+    <field name="domain">[(1,"=",1)]</field>
+    <field name="group_id" ref="group_manager"/>
+  </record>
+  <record id="decision_auditor" model="ir.access">
+    <field name="name">decision_auditor</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_decision"/>
+    <field name="operation">r</field>
+    <field name="domain">[(1,"=",1)]</field>
+    <field name="group_id" ref="group_auditor"/>
+  </record>
+  <record id="recount_company" model="ir.access">
+    <field name="name">recount_company</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_recount"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('company_id','in',company_ids)]</field>
+  </record>
+  <record id="recount_store" model="ir.access">
+    <field name="name">recount_store</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_recount"/>
+    <field name="operation">crud</field>
+    <field name="domain">[('review_id.config_id.variance_user_ids','in',[user.id])]</field>
+  </record>
+  <record id="recount_cashier" model="ir.access">
+    <field name="name">recount_cashier</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_recount"/>
+    <field name="operation">r</field>
+    <field name="domain">[('review_id.attribution','=','single'),('review_id.cashier_user_id','=',user.id)]</field>
+    <field name="group_id" ref="group_cashier"/>
+  </record>
+  <record id="recount_supervisor" model="ir.access">
+    <field name="name">recount_supervisor</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_recount"/>
+    <field name="operation">r</field>
+    <field name="domain">[(1,"=",1)]</field>
+    <field name="group_id" ref="group_supervisor"/>
+  </record>
+  <record id="recount_manager" model="ir.access">
+    <field name="name">recount_manager</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_recount"/>
+    <field name="operation">r</field>
+    <field name="domain">[(1,"=",1)]</field>
+    <field name="group_id" ref="group_manager"/>
+  </record>
+  <record id="recount_auditor" model="ir.access">
+    <field name="name">recount_auditor</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_recount"/>
+    <field name="operation">r</field>
+    <field name="domain">[(1,"=",1)]</field>
+    <field name="group_id" ref="group_auditor"/>
+  </record>
+  <record id="wizard_cashier" model="ir.access">
+    <field name="name">wizard_cashier</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_wizard"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,"=",1)]</field>
+    <field name="group_id" ref="group_cashier"/>
+  </record>
+  <record id="wizard_supervisor" model="ir.access">
+    <field name="name">wizard_supervisor</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_wizard"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,"=",1)]</field>
+    <field name="group_id" ref="group_supervisor"/>
+  </record>
+  <record id="wizard_manager" model="ir.access">
+    <field name="name">wizard_manager</field>
+    <field name="model_id" ref="model_gt_pos_cash_variance_wizard"/>
+    <field name="operation">crud</field>
+    <field name="domain">[(1,"=",1)]</field>
+    <field name="group_id" ref="group_manager"/>
+  </record>
+</odoo>

@@ -1,0 +1,292 @@
+<odoo>
+  <record id="review_form" model="ir.ui.view">
+    <field name="name">review_form</field>
+    <field name="model">gt.pos.cash.variance</field>
+    <field name="arch" type="xml">
+      <form create="0" edit="0" delete="0">
+<header><button name="action_open_workflow" type="object" string="Investigation Action" class="oe_highlight" invisible="state in ['none','approved']" groups="gt_pos_cash_variance_review.group_cashier,gt_pos_cash_variance_review.group_supervisor,gt_pos_cash_variance_review.group_manager"/><field name="state" widget="statusbar" statusbar_visible="none,explanation,review,recount,approved,rejected"/></header>
+<sheet><h1><field name="name"/></h1><group><group string="Source information"><field name="session_id"/><field name="config_id"/><field name="company_id"/><field name="closing_at"/><field name="direction"/><field name="attribution"/><field name="cashier_identity"/></group><group string="Official closing financial overview"><field name="currency_id" invisible="1"/><field name="opening"/><field name="expected"/><field name="actual"/><field name="variance"/><field name="absolute_variance"/><field name="tolerance"/><field name="classification"/></group></group>
+<notebook><page string="Investigation"><group><field name="owner_id"/><field name="reviewer_id"/><field name="reason_id"/><field name="explanation"/><field name="submission_id"/></group><field name="submission_ids" readonly="1"/></page>
+<page string="Financial Snapshot"><field name="snapshot_ids" readonly="1"/></page>
+<page string="Cashier Attribution"><group><field name="attribution_source"/><field name="attribution_evidence"/><field name="cashier_user_id"/><field name="responsible_user_id"/><field name="participant_employee_ids"/></group></page>
+<page string="Evidence"><field name="evidence_ids" readonly="1"/></page>
+<page string="Recount History"><div class="alert alert-info">Recount observations do not change the original POS closing variance or indicate recovery of cash.</div><field name="recount_ids" readonly="1"/></page>
+<page string="Approval History"><div class="alert alert-info">Approval accepts the documented investigation. It does not establish misconduct, liability, cash recovery or authorize a salary deduction.</div><group><field name="approved_by_id"/><field name="approved_at"/></group><field name="decision_ids" readonly="1"/></page>
+<page string="Audit Trail"><field name="event_ids" readonly="1"/></page></notebook></sheet><activity/></form>
+    </field>
+  </record>
+  <record id="submission_list" model="ir.ui.view">
+    <field name="name">submission_list</field>
+    <field name="model">gt.pos.cash.variance.submission</field>
+    <field name="arch" type="xml">
+      <list create="0" edit="0" delete="0">
+        <field name="revision"/>
+        <field name="submitted_at"/>
+        <field name="author_id"/>
+        <field name="reason_label"/>
+        <field name="reason_code"/>
+        <field name="explanation"/>
+        <field name="evidence_required"/>
+        <field name="evidence_ids"/>
+        <field name="snapshot_id"/>
+        <field name="recount_id"/>
+        <field name="fingerprint"/>
+      </list>
+    </field>
+  </record>
+  <record id="submission_form" model="ir.ui.view">
+    <field name="name">submission_form</field>
+    <field name="model">gt.pos.cash.variance.submission</field>
+    <field name="arch" type="xml">
+      <form create="0" edit="0" delete="0">
+        <sheet>
+          <group>
+            <field name="revision"/>
+            <field name="submitted_at"/>
+            <field name="author_id"/>
+            <field name="reason_label"/>
+            <field name="reason_code"/>
+            <field name="explanation"/>
+            <field name="evidence_required"/>
+            <field name="evidence_ids"/>
+            <field name="snapshot_id"/>
+            <field name="recount_id"/>
+            <field name="fingerprint"/>
+          </group>
+        </sheet>
+      </form>
+    </field>
+  </record>
+  <record id="evidence_list" model="ir.ui.view">
+    <field name="name">evidence_list</field>
+    <field name="model">gt.pos.cash.variance.evidence</field>
+    <field name="arch" type="xml">
+      <list create="0" edit="0" delete="0">
+        <field name="name"/>
+        <field name="description"/>
+        <field name="uploaded_by_id"/>
+        <field name="uploaded_at"/>
+        <field name="attachment_id"/>
+        <field name="checksum"/>
+      </list>
+    </field>
+  </record>
+  <record id="evidence_form" model="ir.ui.view">
+    <field name="name">evidence_form</field>
+    <field name="model">gt.pos.cash.variance.evidence</field>
+    <field name="arch" type="xml">
+      <form create="0" edit="0" delete="0">
+        <sheet>
+          <group>
+            <field name="name"/>
+            <field name="description"/>
+            <field name="uploaded_by_id"/>
+            <field name="uploaded_at"/>
+            <field name="attachment_id"/>
+            <field name="checksum"/>
+          </group>
+        </sheet>
+      </form>
+    </field>
+  </record>
+  <record id="event_list" model="ir.ui.view">
+    <field name="name">event_list</field>
+    <field name="model">gt.pos.cash.variance.event</field>
+    <field name="arch" type="xml">
+      <list create="0" edit="0" delete="0">
+        <field name="occurred_at"/>
+        <field name="event_type"/>
+        <field name="previous_state"/>
+        <field name="new_state"/>
+        <field name="actor_id"/>
+        <field name="notes"/>
+        <field name="snapshot_id"/>
+        <field name="submission_id"/>
+        <field name="recount_id"/>
+      </list>
+    </field>
+  </record>
+  <record id="event_form" model="ir.ui.view">
+    <field name="name">event_form</field>
+    <field name="model">gt.pos.cash.variance.event</field>
+    <field name="arch" type="xml">
+      <form create="0" edit="0" delete="0">
+        <sheet>
+          <group>
+            <field name="occurred_at"/>
+            <field name="event_type"/>
+            <field name="previous_state"/>
+            <field name="new_state"/>
+            <field name="actor_id"/>
+            <field name="notes"/>
+            <field name="snapshot_id"/>
+            <field name="submission_id"/>
+            <field name="recount_id"/>
+          </group>
+        </sheet>
+      </form>
+    </field>
+  </record>
+  <record id="decision_list" model="ir.ui.view">
+    <field name="name">decision_list</field>
+    <field name="model">gt.pos.cash.variance.decision</field>
+    <field name="arch" type="xml">
+      <list create="0" edit="0" delete="0">
+        <field name="decision"/>
+        <field name="notes"/>
+        <field name="manager_id"/>
+        <field name="decided_at"/>
+        <field name="submission_id"/>
+        <field name="snapshot_id"/>
+        <field name="recount_id"/>
+      </list>
+    </field>
+  </record>
+  <record id="decision_form" model="ir.ui.view">
+    <field name="name">decision_form</field>
+    <field name="model">gt.pos.cash.variance.decision</field>
+    <field name="arch" type="xml">
+      <form create="0" edit="0" delete="0">
+        <sheet>
+          <group>
+            <field name="decision"/>
+            <field name="notes"/>
+            <field name="manager_id"/>
+            <field name="decided_at"/>
+            <field name="submission_id"/>
+            <field name="snapshot_id"/>
+            <field name="recount_id"/>
+          </group>
+        </sheet>
+      </form>
+    </field>
+  </record>
+  <record id="recount_list" model="ir.ui.view">
+    <field name="name">recount_list</field>
+    <field name="model">gt.pos.cash.variance.recount</field>
+    <field name="arch" type="xml">
+      <list create="0" edit="0" delete="0">
+        <field name="revision"/>
+        <field name="request_reason"/>
+        <field name="instructions"/>
+        <field name="requested_by_id"/>
+        <field name="requested_at"/>
+        <field name="investigator_id"/>
+        <field name="outcome"/>
+        <field name="count_available"/>
+        <field name="observed_cash"/>
+        <field name="observed_difference"/>
+        <field name="currency_id"/>
+        <field name="custody_notes"/>
+        <field name="counted_by_id"/>
+        <field name="submitted_at"/>
+        <field name="notes"/>
+        <field name="submission_id"/>
+        <field name="snapshot_id"/>
+      </list>
+    </field>
+  </record>
+  <record id="recount_form" model="ir.ui.view">
+    <field name="name">recount_form</field>
+    <field name="model">gt.pos.cash.variance.recount</field>
+    <field name="arch" type="xml">
+      <form create="0" edit="0" delete="0">
+        <sheet>
+          <group>
+            <field name="revision"/>
+            <field name="request_reason"/>
+            <field name="instructions"/>
+            <field name="requested_by_id"/>
+            <field name="requested_at"/>
+            <field name="investigator_id"/>
+            <field name="outcome"/>
+            <field name="count_available"/>
+            <field name="observed_cash"/>
+            <field name="observed_difference"/>
+            <field name="currency_id"/>
+            <field name="custody_notes"/>
+            <field name="counted_by_id"/>
+            <field name="submitted_at"/>
+            <field name="notes"/>
+            <field name="submission_id"/>
+            <field name="snapshot_id"/>
+          </group>
+        </sheet>
+      </form>
+    </field>
+  </record>
+  <record id="workflow_wizard_form" model="ir.ui.view">
+    <field name="name">workflow_wizard_form</field>
+    <field name="model">gt.pos.cash.variance.wizard</field>
+    <field name="arch" type="xml">
+      <form string="Cash Investigation">
+        <group><field name="review_id"/><field name="submission_id"/><field name="snapshot_id"/><field name="version" invisible="1"/><field name="operation"/>
+<field name="owner_id" invisible="operation not in ['assign','recount']" required="operation in ['assign','recount']"/><field name="reviewer_id" invisible="operation != 'assign'"/>
+<field name="reason_id" invisible="operation not in ['submit','count']" required="operation in ['submit','count']"/>
+<field name="notes" required="operation != 'assign'"/>
+<field name="instructions" invisible="operation != 'recount'" required="operation == 'recount'"/>
+<field name="evidence_ids" widget="many2many_tags" domain="[('review_id','=',review_id)]" invisible="operation not in ['submit','count']"/>
+<field name="filename" invisible="operation != 'upload'"/><field name="document" filename="filename" invisible="operation != 'upload'"/>
+<field name="outcome" invisible="operation != 'count'"/><field name="count_available" invisible="operation != 'count'"/><field name="observed_cash" invisible="operation != 'count' or not count_available"/><field name="currency_id" invisible="operation != 'count'"/><field name="custody_notes" invisible="operation != 'count'"/>
+</group>
+        <footer>
+          <button name="action_execute" type="object" string="Confirm" class="btn-primary"/>
+          <button string="Cancel" special="cancel"/>
+        </footer>
+      </form>
+    </field>
+  </record>
+  <record id="review_list" model="ir.ui.view">
+    <field name="name">review_list</field>
+    <field name="model">gt.pos.cash.variance</field>
+    <field name="arch" type="xml">
+      <list create="0" edit="0" delete="0">
+        <field name="name"/>
+        <field name="closing_at"/>
+        <field name="config_id"/>
+        <field name="company_id"/>
+        <field name="attribution"/>
+        <field name="cashier_identity"/>
+        <field name="expected"/>
+        <field name="actual"/>
+        <field name="variance"/>
+        <field name="reason_id"/>
+        <field name="owner_id"/>
+        <field name="reviewer_id"/>
+        <field name="state"/>
+      </list>
+    </field>
+  </record>
+  <record id="review_search" model="ir.ui.view">
+    <field name="name">review_search</field>
+    <field name="model">gt.pos.cash.variance</field>
+    <field name="arch" type="xml">
+      <search>
+        <field name="name"/>
+        <field name="config_id"/>
+        <field name="reason_id"/>
+        <field name="owner_id"/>
+        <field name="reviewer_id"/>
+        <filter name="mine" string="My Investigations" domain="[('owner_id','=',uid)]"/>
+        <filter name="shortage" string="Shortages" domain="[('direction','=','shortage')]"/>
+        <filter name="overage" string="Overages" domain="[('direction','=','overage')]"/>
+        <filter name="shared" string="Shared Drawers" domain="[('attribution','=','shared')]"/>
+        <filter name="unknown" string="Unknown Attribution" domain="[('attribution','=','unknown')]"/>
+        <filter name="issues" string="Capture Issues" domain="[('session_id.variance_capture_status','=','issue')]"/>
+        <filter name="explanation" string="Awaiting Explanation" domain="[('state','=','explanation')]"/>
+        <filter name="review" string="Awaiting Manager Review" domain="[('state','=','review')]"/>
+        <filter name="recount" string="Recount Requested" domain="[('state','=','recount')]"/>
+        <filter name="approved" string="Approved" domain="[('state','=','approved')]"/>
+        <filter name="rejected" string="Rejected" domain="[('state','=','rejected')]"/>
+        <filter name="by_company_id" string="Company" context="{'group_by': 'company_id'}"/>
+        <filter name="by_config_id" string="Config" context="{'group_by': 'config_id'}"/>
+        <filter name="by_cashier_user_id" string="Cashier User" context="{'group_by': 'cashier_user_id'}"/>
+        <filter name="by_attribution" string="Attribution" context="{'group_by': 'attribution'}"/>
+        <filter name="by_reason_id" string="Reason" context="{'group_by': 'reason_id'}"/>
+        <filter name="by_reviewer_id" string="Reviewer" context="{'group_by': 'reviewer_id'}"/>
+        <filter name="by_state" string="State" context="{'group_by': 'state'}"/>
+        <filter name="by_closing_at_month" string="Closing At:Month" context="{'group_by': 'closing_at:month'}"/>
+      </search>
+    </field>
+  </record>
+</odoo>
