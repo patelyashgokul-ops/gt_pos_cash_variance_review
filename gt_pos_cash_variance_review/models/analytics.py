@@ -21,6 +21,18 @@ MONEY = {'expected', 'actual', 'variance', 'tolerance', 'shortage', 'overage',
          'net', 'absolute', 'denominator'}
 
 
+def local_day_boundary(tz, date):
+    """Earliest real instant of a local day, including midnight DST changes."""
+    midnight = datetime.combine(date, time.min)
+    try:
+        value = tz.localize(midnight, is_dst=None)
+    except pytz.AmbiguousTimeError:
+        value = min(tz.localize(midnight, is_dst=True), tz.localize(midnight, is_dst=False))
+    except pytz.NonExistentTimeError:
+        value = max(tz.localize(midnight, is_dst=True), tz.localize(midnight, is_dst=False))
+    return value.astimezone(pytz.UTC).replace(tzinfo=None)
+
+
 class Analysis(models.Model):
     _name = ROOT + '.analysis'
     _description = 'Original POS Closing Variance Analysis'
@@ -186,8 +198,11 @@ class Analysis(models.Model):
         f.update(date_from=str(start), date_to=str(end), grouping=f.get('grouping', 'day'))
         if f['grouping'] not in ('day', 'week', 'month'):
             raise ValidationError(self.env._('Unsupported time grouping.'))
-        domain = [('closing_at', '>=', tz.localize(datetime.combine(start, time.min)).astimezone(pytz.UTC).replace(tzinfo=None)),
-                  ('closing_at', '<', tz.localize(datetime.combine(end + timedelta(days=1), time.min)).astimezone(pytz.UTC).replace(tzinfo=None))]
+        try:
+            domain = [('closing_at', '>=', local_day_boundary(tz, start)),
+                      ('closing_at', '<', local_day_boundary(tz, end + timedelta(days=1)))]
+        except (OverflowError, ValueError):
+            raise ValidationError(self.env._('Choose supported closing dates.'))
         stores = self.env['pos.config'].with_context(active_test=False).search([
             ('company_id', 'in', self.env.companies.ids), ('variance_user_ids', 'in', [self.env.uid])])
         for key in ('company_id', 'config_id', 'currency_id', 'cashier_user_id'):

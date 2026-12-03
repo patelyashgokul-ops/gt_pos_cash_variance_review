@@ -81,6 +81,8 @@ class TestAnalytics(CashVarianceCase):
         self.manager.sudo().tz='America/New_York'
         _, dst, _, _=self.report.with_context(tz='America/New_York')._filters({'date_from':'2026-03-08','date_to':'2026-03-08'})
         self.assertEqual(dst[1][2]-dst[0][2],timedelta(hours=23))
+        _, midnight_dst, _, _=self.report.with_context(tz='America/Havana')._filters({'date_from':'2026-11-01','date_to':'2026-11-01'})
+        self.assertEqual(midnight_dst[1][2]-midnight_dst[0][2],timedelta(hours=25))
         self.assertEqual(self.data(date_from='2001-01-01',date_to='2001-01-02')['currencies'],[])
 
     def test_t177_t200_t201_trend(self):
