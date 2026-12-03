@@ -241,6 +241,7 @@
     <field name="model">gt.pos.cash.variance</field>
     <field name="arch" type="xml">
       <list create="0" edit="0" delete="0">
+        <field name="currency_id" column_invisible="True"/>
         <field name="name"/>
         <field name="closing_at"/>
         <field name="config_id"/>
@@ -250,7 +251,7 @@
         <field name="expected"/>
         <field name="actual"/>
         <field name="variance"/>
-        <field name="reason_id"/>
+        <field name="submitted_reason_label"/>
         <field name="owner_id"/>
         <field name="reviewer_id"/>
         <field name="classification"/>

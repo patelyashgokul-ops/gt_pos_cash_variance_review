@@ -1,6 +1,7 @@
 """Phase 3 acceptance with real native closing and non-administrator actors."""
 import base64
 from unittest.mock import patch
+from psycopg2 import IntegrityError
 
 from odoo import Command
 from odoo.tests import tagged
@@ -150,7 +151,8 @@ class TestWorkflow(CashVarianceCase):
 
     def test_t99_responsible_manager(self):
         self.submit()
-        super(CaptureReview,self.review).write({'cashier_user_id':self.manager.id})
+        # Reserved verified-identity fixture; no public attribution write is used.
+        super(CaptureReview,self.review.sudo()).write({'cashier_user_id':self.manager.id})
         with self.assertRaises(AccessError): self.decide()
 
     def test_t100_shared_participant_manager(self):
@@ -473,7 +475,7 @@ class TestWorkflow(CashVarianceCase):
             self.case.action_submit_recount('verified','Original bag was counted.',self.reason.id,[],975,' ',self.review.currency_id.id)
 
     def test_reason_code_unique(self):
-        with self.assertRaises(Exception), self.env.cr.savepoint():
+        with self.assertRaises(IntegrityError), self.env.cr.savepoint():
             self.env[ROOT+'.reason'].sudo().create({'name':'Duplicate shared code','code':self.reason.code})
 
     def test_evidence_generic_upload_blocked(self):

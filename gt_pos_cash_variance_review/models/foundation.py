@@ -116,7 +116,7 @@ class Review(models.Model):
         raise AccessError('Reviews require the private capture service.')
 
     def write(self, vals):
-        raise AccessError('Phase 1 reviews are immutable; workflow is not enabled.')
+        raise AccessError('Use controlled investigation actions. Financial and identity history cannot be edited.')
 
     def unlink(self):
         raise AccessError('Review history cannot be deleted.')
