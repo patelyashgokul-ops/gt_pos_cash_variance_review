@@ -300,6 +300,14 @@ class Review(models.Model):
         if movement_users-{user.id}:
             result['attribution']='shared'
             return result
+        # The participation adapter deliberately omits foreign HR identities
+        # from copied history. Omitted evidence must never become proof that
+        # no other employee participated in this drawer.
+        if 'employee_id' in orders._fields:
+            native_employees=orders.sudo().mapped('employee_id')
+            if 'logged_employee_ids' in session._fields:
+                native_employees |= session.sudo().logged_employee_ids
+            if sorted(native_employees.ids)!=sorted(result['employees']):return result
         if result['employees']:
             employees=self.env['hr.employee'].sudo().with_context(active_test=False).browse(result['employees']).exists()
             if len(employees)!=1 or employees.user_id!=user:return result

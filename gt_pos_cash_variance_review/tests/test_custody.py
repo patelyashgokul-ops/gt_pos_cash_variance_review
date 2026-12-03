@@ -208,3 +208,18 @@ class TestCustody(CashVarianceCase):
         self.assertEqual(custody.state,'proposed')
         self.assertEqual(hashlib.sha256(custody.event_ids.attachment_id.raw).hexdigest(),
                          hashlib.sha256(base64.b64decode(DOC)).hexdigest())
+
+    def test_foreign_employee_cannot_be_omitted_into_single_custody(self):
+        if 'employee_id' not in self.env['pos.order']._fields:
+            self.skipTest('Optional pos_hr absent; native-only custody is covered by the positive test.')
+        self.start();order=self.order(1000,user=self.cashier)
+        company=self._create_company(name='Foreign custody evidence fixture',currency_id=self.env.company.currency_id.id)
+        employee=self.env['hr.employee'].sudo().create({'name':'Foreign custody employee','company_id':company.id})
+        try:
+            with self.cr.savepoint():order.sudo().write({'employee_id':employee.id})
+        except ValidationError:
+            # A native company check, where present, is an equally valid refusal.
+            self.assertNotEqual(order.employee_id,employee)
+            return
+        self.end()
+        self.assertEqual(self.close().attribution,'unknown')
