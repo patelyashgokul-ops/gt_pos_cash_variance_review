@@ -8,7 +8,8 @@ import base64
 import hashlib
 import json
 from odoo import api, fields, models
-from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError, ConcurrencyError
+from psycopg2.errors import UniqueViolation
 from .foundation import PREFIX
 from .workflow import atomic, meaningful, PROTECTED_MODELS
 
@@ -149,8 +150,17 @@ class Custody(models.Model):
         return super(CustodyEvent,self.env[ROOT+'.event'].sudo().with_context({})).create(values)
 
     @api.model
-    @atomic
     def action_propose(self, session_id, custodian_id, drawer_label, notes, filename, data):
+        try:
+            return self._propose(session_id,custodian_id,drawer_label,notes,filename,data)
+        except UniqueViolation as error:
+            if error.diag.constraint_name=='gt_pos_cash_custody_session_unique':
+                raise ConcurrencyError('Concurrent custody proposal requires a transaction retry.') from error
+            raise
+
+    @api.model
+    @atomic
+    def _propose(self, session_id, custodian_id, drawer_label, notes, filename, data):
         session=self.env['pos.session'].browse(session_id).exists()
         self._authorize_session(session,witness=True)
         self.env.flush_all();self.env.cr.execute('SELECT id FROM pos_session WHERE id=%s FOR UPDATE',[session.id])
