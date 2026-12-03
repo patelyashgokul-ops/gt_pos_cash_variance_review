@@ -1,5 +1,5 @@
 /** @odoo-module **/
-import { Component, onWillStart, onWillUnmount, useState } from "@odoo/owl";
+import { Component, onWillStart, onWillDestroy, proxy } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { _t } from "@web/core/l10n/translation";
@@ -15,9 +15,9 @@ export class CashVarianceDashboard extends Component {
         this.action = useService("action");
         this.notification = useService("notification");
         this.serial = 0;
-        this.state = useState({ loading: true, error: "", data: null, options: null,
+        this.state = proxy({ loading: true, error: "", data: null, options: null,
             filters: {}, period: "month", tab: "stores", sort: "shortage", reverse: true });
-        onWillUnmount(() => { this.serial++; });
+        onWillDestroy(() => { this.serial++; });
         onWillStart(async () => {
             try {
                 this.state.options = await this.orm.call(MODEL, "dashboard_options", []);
