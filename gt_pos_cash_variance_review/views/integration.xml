@@ -29,9 +29,11 @@
         <field name="arch" type="xml">
             <xpath expr="//field[@name='expected']" position="before">
                 <field name="config_id"/><field name="opening"/>
+                <field name="net_cash_payments"/><field name="cash_in"/><field name="cash_out"/>
                 <field name="finalized"/><field name="direction"/>
                 <field name="attribution_source"/><field name="attribution_evidence"/>
                 <field name="participant_employee_ids" groups="gt_pos_cash_variance_review.group_manager,gt_pos_cash_variance_review.group_supervisor,gt_pos_cash_variance_review.group_auditor"/>
+                <field name="provenance"/>
             </xpath>
         </field>
     </record>

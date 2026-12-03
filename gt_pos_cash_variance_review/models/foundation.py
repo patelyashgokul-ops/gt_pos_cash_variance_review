@@ -101,6 +101,10 @@ class Review(models.Model):
     classification = fields.Selection([('matched','Matched'),('within','Within tolerance'),('required','Review required')], readonly=True)
     direction = fields.Selection([('matched','Matched'),('shortage','Shortage'),('overage','Overage')], readonly=True)
     opening = fields.Monetary(related='snapshot_id.opening')
+    net_cash_payments = fields.Monetary(related='snapshot_id.net_cash_payments')
+    cash_in = fields.Monetary(related='snapshot_id.cash_in')
+    cash_out = fields.Monetary(related='snapshot_id.cash_out')
+    provenance = fields.Text(related='snapshot_id.provenance')
     expected = fields.Monetary(related='snapshot_id.expected')
     actual = fields.Monetary(related='snapshot_id.actual')
     variance = fields.Monetary(related='snapshot_id.variance')
@@ -284,6 +288,9 @@ class Review(models.Model):
         calculation = self._classify(session.currency_id, data['expected'], data['actual'], tolerance)
         financial = {k: data[k] for k in ('opening', 'net_cash_payments', 'cash_in', 'cash_out', 'expected', 'actual', 'count_available')}
         financial.update(tolerance=tolerance, variance=calculation['variance'], absolute_variance=calculation['absolute_variance'])
+        attribution_values = dict(attribution=data['attribution'], participant_employee_ids=data['source']['employees'],
+            attribution_source='Native order operators and optional POS employee login history; no exclusive custody ledger',
+            attribution_evidence=('Multiple native operators participated in one drawer; no individual allocation.' if data['attribution'] == 'shared' else 'Exclusive drawer custody cannot be established from native order operators, opening user or closing user.'))
         fingerprint = hashlib.sha256(json.dumps(dict(financial, source=data['source'], attribution=data['attribution']), sort_keys=True, default=str).encode()).hexdigest()
         if review:
             existing = review.snapshot_ids.filtered(lambda snap: snap.fingerprint == fingerprint)
@@ -296,22 +303,17 @@ class Review(models.Model):
                 review = super(Review, service).create(dict(
                     name=self.env.ref(PREFIX + 'sequence_review').sudo().next_by_id(),
                     session_id=session.id, config_id=session.config_id.id, company_id=session.company_id.id, currency_id=session.currency_id.id,
-                    closing_at=fields.Datetime.now(), attribution=data['attribution'],
-                    participant_employee_ids=data['source']['employees'],
-                    attribution_source='Native POS order employee relationships; no exclusive custody ledger',
-                    attribution_evidence=('Multiple verified order employees used this drawer; no individual allocation.' if data['attribution'] == 'shared' else 'Exclusive drawer custody cannot be established from native order operators, opening user or closing user.'),
+                    closing_at=fields.Datetime.now(), **attribution_values,
                     **{k: calculation[k] for k in ('state', 'classification', 'direction')}))
             snapshots = self.env['gt.pos.cash.variance.snapshot'].sudo()
-            snapshot = super(Snapshot, snapshots).create(dict(financial,
+            snapshot = super(Snapshot, snapshots).create(dict(financial, **attribution_values,
                 review_id=review.id, revision=max(review.snapshot_ids.mapped('revision'), default=0) + 1,
                 session_id=session.id, company_id=session.company_id.id, currency_id=session.currency_id.id,
                 captured_at=data['source'].get('captured_at') or fields.Datetime.now(),
                 captured_by_id=data['source'].get('closing_user') or self.env.uid,
                 provenance=json.dumps(dict(adapter=data['provenance'], source=data['source']), default=str, sort_keys=True),
                 fingerprint=fingerprint))
-            super(Snapshot, snapshot).write({'attribution': data['attribution'], 'participant_employee_ids': data['source']['employees'],
-                                            'attribution_source': review.attribution_source, 'attribution_evidence': review.attribution_evidence})
-            super(Review, review).write(dict(snapshot_id=snapshot.id, attribution=data['attribution'],
+            super(Review, review).write(dict(snapshot_id=snapshot.id, **attribution_values,
                 **{k: calculation[k] for k in ('state', 'classification', 'direction')}))
         return dict(supported=True, review=review, snapshot=snapshot, created=True)
 

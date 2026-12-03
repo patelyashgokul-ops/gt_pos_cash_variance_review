@@ -331,3 +331,12 @@ class TestIntegration(CashVarianceCase):
         result = self.engine.sudo()._capture(self.session.sudo(), _data=data)
         self.assertEqual(result['code'], 'finalized_source_integrity_exception')
         self.assertEqual((review.actual, len(review.snapshot_ids)), (975, 1))
+
+    def test_diagnostics_store_scope(self):
+        self.test_t38_backend_no_count()
+        for stores in (True, False):
+            user = self.scoped_user('manager', 'diag_' + str(stores), stores=stores)
+            source = self.session.with_user(user)
+            self.assertEqual(bool(source.variance_capture_issue), stores)
+            found = source.search([('id', '=', self.session.id), ('variance_capture_status', '=', 'issue')])
+            self.assertEqual(bool(found), stores)
