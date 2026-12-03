@@ -1,4 +1,6 @@
 import math
+import hashlib
+import json
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
@@ -58,13 +60,14 @@ class Review(models.Model):
     session_id = fields.Many2one('pos.session', required=True, ondelete='restrict', check_company=True)
     config_id = fields.Many2one('pos.config', related='session_id.config_id', store=True)
     company_id = fields.Many2one('res.company', related='config_id.company_id', store=True)
-    currency_id = fields.Many2one('res.currency', related='config_id.currency_id')
+    currency_id = fields.Many2one('res.currency', required=True, readonly=True, ondelete='restrict')
     closing_at = fields.Datetime(readonly=True)
     responsible_user_id = fields.Many2one('res.users', readonly=True)
+    cashier_identity = fields.Char(readonly=True, help='Verified identity only; never inferred from session ownership.')
     cashier_user_id = fields.Many2one('res.users', readonly=True)
     attribution = fields.Selection([('single','Verified single cashier'),('shared','Shared cash drawer'),('unknown','Unknown attribution')], required=True, default='unknown')
-    snapshot_id = fields.Many2one('gt.pos.cash.variance.snapshot', readonly=True, ondelete='restrict', copy=False)
-    snapshot_ids = fields.One2many('gt.pos.cash.variance.snapshot','review_id')
+    snapshot_id = fields.Many2one('gt.pos.cash.variance.snapshot', string='Current Snapshot', readonly=True, ondelete='restrict', copy=False)
+    snapshot_ids = fields.One2many('gt.pos.cash.variance.snapshot','review_id', string='Snapshot History')
     reason_id = fields.Many2one('gt.pos.cash.variance.reason', ondelete='restrict', check_company=True)
     explanation = fields.Text()
     reviewer_id = fields.Many2one('res.users')
@@ -105,34 +108,118 @@ class Review(models.Model):
                     state='explanation' if classification == 'required' else 'none')
 
     @api.model
-    def _source_data(self, session):
+    def _authorize_capture(self, session):
         session.ensure_one()
         session.check_access('read')
         if session.company_id not in self.env.companies or self.env.user not in session.config_id.variance_user_ids:
             raise AccessError('Company and explicit store authorization required.')
         if not self.env.user.has_group(PREFIX + 'group_manager'):
             raise AccessError('Variance manager required for capture.')
+
+    @api.model
+    def _source_data(self, session, payment_method_closing=None):
+        """Private adapter for the exact native closing RPC mapping; never an RPC endpoint.
+
+        Phase 2 calls this before native accounting. The count is the operator's
+        native closing input, not a computed balance or a client-supplied expected amount.
+        No live closing override is installed in Phase 1.
+        """
+        self._authorize_capture(session)
         if not session.config_id.variance_enabled:
             return {'supported': False, 'code': 'disabled'}
-        if session.state == 'closed':
-            return {'supported': False, 'code': 'post_adjustment_balances'}
+        if session.state not in ('opened', 'closing_control'):
+            return {'supported': False, 'code': 'unsupported_session_state'}
         methods = session.payment_method_ids.filtered(lambda m: m.type == 'cash')
         if len(methods) != 1 or not session.bank_statement_id:
             return {'supported': False, 'code': 'ambiguous_cash_source'}
+        if session.order_ids.filtered(lambda o: o.state == 'draft'):
+            return {'supported': False, 'code': 'draft_orders'}
+        counts = payment_method_closing if isinstance(payment_method_closing, dict) else {}
+        keys = [key for key in (methods.id, str(methods.id)) if key in counts]
+        if not keys:
+            return {'supported': False, 'code': 'count_unavailable', 'count_available': False}
+        values = [counts[key] for key in keys]
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0 for v in values):
+            return {'supported': False, 'code': 'invalid_count'}
+        if len(keys) == 2 and values[0] != values[1]:
+            return {'supported': False, 'code': 'ambiguous_count'}
         native = session.get_closing_control_data()['default_cash_details']
-        # Native count exists only in the closing RPC payload, not in persisted pre-close data.
-        return {'supported': False, 'code': 'count_unavailable', 'expected': native['amount'],
-                'opening': native['opening'], 'net_cash_payments': native['payment_amount'],
-                'cash_in': sum(m['amount'] for m in native['moves'] if m['amount'] > 0),
-                'cash_out': -sum(m['amount'] for m in native['moves'] if m['amount'] < 0),
-                'count_available': False, 'provenance': 'pos.session.get_closing_control_data'}
+        currency = session.currency_id
+        opening = session.opening_balance
+        cash_in = sum(m['amount'] for m in native['moves'] if m['amount'] > 0)
+        cash_out = -sum(m['amount'] for m in native['moves'] if m['amount'] < 0)
+        expected = native['amount']
+        if currency.compare_amounts(opening + native['payment_amount'] + cash_in - cash_out, expected):
+            return {'supported': False, 'code': 'unreconciled_components'}
+        orders = session._get_order_for_session_closing()
+        operators = orders.user_id.ids
+        employee_ids = orders.mapped('employee_id').ids if 'employee_id' in orders._fields else []
+        attribution = 'shared' if len(operators) > 1 or len(employee_ids) > 1 else 'unknown'
+        return dict(supported=True, opening=currency.round(opening),
+                    net_cash_payments=currency.round(native['payment_amount']),
+                    cash_in=currency.round(cash_in), cash_out=currency.round(cash_out),
+                    expected=currency.round(expected), actual=currency.round(values[0]),
+                    count_available=True, attribution=attribution,
+                    source=dict(session=session.id, statement=session.bank_statement_id.id,
+                                cash_method=methods.id, orders=sorted(orders.ids),
+                                payments=sorted(orders.payment_ids.ids), moves=native['moves']),
+                    provenance='Native get_closing_control_data before accounting; explicit native closing payload count')
 
     @api.model
-    def _capture(self, session):
-        # Serialize future append-only capture against the native session row.
-        session.check_access('read')
+    def _capture(self, session, payment_method_closing=None):
+        """Controlled server-only service. Never accepts financial snapshot values.
+
+        A session lock serializes review/revision creation. SQL constraints remain
+        authoritative. No exception is swallowed and no transaction is committed.
+        Caller must serialize native closing inputs (the live hook is Phase 2).
+        """
+        self._authorize_capture(session)
+        session.flush_recordset()
         self.env.cr.execute('SELECT id FROM pos_session WHERE id = %s FOR UPDATE', [session.id])
-        return self._source_data(session)
+        self.env.cr.execute('SELECT id FROM pos_config WHERE id = %s FOR UPDATE', [session.config_id.id])
+        session.invalidate_recordset()
+        session.config_id.invalidate_recordset()
+        data = self._source_data(session, payment_method_closing)
+        if not data['supported']:
+            return data
+        service = self.sudo()
+        review = service.search([('session_id', '=', session.id)], limit=1)
+        tolerance = review.snapshot_id.tolerance if review else session.config_id.variance_tolerance
+        calculation = self._classify(session.currency_id, data['expected'], data['actual'], tolerance)
+        financial = {k: data[k] for k in ('opening', 'net_cash_payments', 'cash_in', 'cash_out', 'expected', 'actual', 'count_available')}
+        financial.update(tolerance=tolerance, variance=calculation['variance'], absolute_variance=calculation['absolute_variance'])
+        fingerprint = hashlib.sha256(json.dumps(dict(financial, source=data['source'], attribution=data['attribution']), sort_keys=True, default=str).encode()).hexdigest()
+        if review:
+            existing = review.snapshot_ids.filtered(lambda snap: snap.fingerprint == fingerprint)
+            if existing:
+                return dict(supported=True, review=review, snapshot=existing, created=False)
+        with self.env.cr.savepoint():
+            if not review:
+                review = super(Review, service).create(dict(
+                    name=self.env['ir.sequence'].sudo().next_by_code('gt.pos.cash.variance'),
+                    session_id=session.id, currency_id=session.currency_id.id,
+                    closing_at=fields.Datetime.now(), attribution=data['attribution'],
+                    **{k: calculation[k] for k in ('state', 'classification', 'direction')}))
+            snapshots = self.env['gt.pos.cash.variance.snapshot'].sudo()
+            snapshot = super(Snapshot, snapshots).create(dict(financial,
+                review_id=review.id, revision=max(review.snapshot_ids.mapped('revision'), default=0) + 1,
+                session_id=session.id, company_id=session.company_id.id, currency_id=session.currency_id.id,
+                captured_at=fields.Datetime.now(), captured_by_id=self.env.uid,
+                provenance=json.dumps(dict(adapter=data['provenance'], source=data['source']), default=str, sort_keys=True),
+                fingerprint=fingerprint))
+            super(Review, review).write(dict(snapshot_id=snapshot.id,
+                **{k: calculation[k] for k in ('state', 'classification', 'direction')}))
+        return dict(supported=True, review=review, snapshot=snapshot, created=True)
+
+    @api.constrains('snapshot_id', 'reason_id', 'reviewer_id', 'responsible_user_id', 'cashier_user_id')
+    def _check_relations(self):
+        for rec in self:
+            if rec.snapshot_id and rec.snapshot_id.review_id != rec:
+                raise ValidationError('Current snapshot must belong to this review.')
+            for user in rec.reviewer_id | rec.responsible_user_id | rec.cashier_user_id:
+                if rec.company_id not in user.company_ids:
+                    raise ValidationError('User must belong to review company.')
+
 
 class Snapshot(models.Model):
     _name = 'gt.pos.cash.variance.snapshot'
@@ -162,7 +249,7 @@ class Snapshot(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
-        raise AccessError('Snapshot capture unavailable until verified count provenance is integrated.')
+        raise AccessError('Snapshots require the private native capture service.')
 
     def write(self, vals):
         raise AccessError('Snapshots are immutable.')
@@ -172,3 +259,11 @@ class Snapshot(models.Model):
 
     def copy(self, default=None):
         raise AccessError('Snapshots cannot be duplicated.')
+
+    @api.constrains('review_id', 'session_id', 'company_id', 'currency_id', 'revision', 'count_available')
+    def _check_source_relations(self):
+        for rec in self:
+            if (rec.review_id.session_id != rec.session_id or rec.session_id.company_id != rec.company_id
+                    or rec.review_id.currency_id != rec.currency_id or rec.session_id.currency_id != rec.currency_id
+                    or rec.revision < 1 or not rec.count_available):
+                raise ValidationError('Snapshot requires consistent source, currency, company and an explicit count.')
