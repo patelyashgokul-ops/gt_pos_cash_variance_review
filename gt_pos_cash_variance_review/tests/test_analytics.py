@@ -62,6 +62,9 @@ class TestAnalytics(CashVarianceCase):
             with self.subTest(metric=key): self.assertEqual(m[key], value)
         self.assertAlmostEqual(m['accuracy'],97.2333333333)
         self.assertEqual(self.data()['capture_issues'],1)
+        self.config.sudo().variance_tolerance=100
+        self.assertEqual(self.metric()['within'],2)
+        self.assertEqual(self.metric()['required'],3)
 
     def test_t166_t167_indicator_bounds(self):
         vals = [0] * 16
@@ -75,6 +78,9 @@ class TestAnalytics(CashVarianceCase):
         f, domain, _, _ = self.report._filters({'date_from':'2026-11-01','date_to':'2026-11-01'})
         self.assertEqual(domain[0][2],datetime(2026,10,31,18,30))
         self.assertEqual(domain[1][2],datetime(2026,11,1,18,30))
+        self.manager.sudo().tz='America/New_York'
+        _, dst, _, _=self.report._filters({'date_from':'2026-03-08','date_to':'2026-03-08'})
+        self.assertEqual(dst[1][2]-dst[0][2],timedelta(hours=23))
         self.assertEqual(self.data(date_from='2001-01-01',date_to='2001-01-02')['currencies'],[])
 
     def test_t177_t200_t201_trend(self):
@@ -195,10 +201,16 @@ class TestAnalytics(CashVarianceCase):
         super(Review,r.sudo()).write({'attribution':'single','cashier_user_id':self.cashier.id,
                                       'cashier_identity':'Reserved verified identity user:%s' % self.cashier.id})
         super(Snapshot,r.snapshot_id.sudo()).write({'attribution':'single'})
+        if 'hr.employee' in self.env:
+            employee=self.env['hr.employee'].sudo().create({'name':'Archived Verified Fixture','company_id':r.company_id.id})
+            super(Snapshot,r.snapshot_id.sudo()).write({'participant_employee_ids':[employee.id]})
+            employee.active=False
         self.env.flush_all()
         d=self.data(cashier_user_id=self.cashier.id)
         self.assertEqual(d['counts']['captured'],1)
         self.assertEqual(d['currencies'][0]['shortage'],50)
+        if 'hr.employee' in self.env:
+            self.assertEqual(d['cashiers'][0]['cashier_key'],'employee:'+str(employee.id))
         self.cashier.sudo().active=False
         self.config.sudo().active=False
         self.assertEqual(self.data(cashier_user_id=self.cashier.id)['currencies'][0]['shortage'],50)
