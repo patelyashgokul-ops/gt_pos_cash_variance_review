@@ -560,7 +560,7 @@ class Wizard(models.TransientModel):
     submission_id = fields.Many2one(ROOT + '.submission', readonly=True)
     snapshot_id = fields.Many2one(ROOT + '.snapshot', readonly=True)
     version = fields.Integer(readonly=True)
-    operation = fields.Selection([('assign', 'Assign investigation'), ('upload', 'Prepare evidence'), ('submit', 'Submit explanation'), ('approve', 'Approve investigation'), ('reject', 'Reject investigation'), ('return', 'Return for explanation'), ('reopen', 'Reopen rejected investigation'), ('recount', 'Request recount'), ('count', 'Submit recount')], required=True)
+    operation = fields.Selection([('assign', 'Assign investigation'), ('upload', 'Prepare evidence'), ('submit', 'Submit explanation'), ('approve', 'Approve investigation'), ('reject', 'Reject investigation'), ('return', 'Return for explanation'), ('reopen', 'Reopen rejected investigation'), ('recount', 'Request recount'), ('count', 'Submit recount')], required=True, readonly=True)
     owner_id = fields.Many2one('res.users')
     reviewer_id = fields.Many2one('res.users')
     reason_id = fields.Many2one(ROOT + '.reason')
