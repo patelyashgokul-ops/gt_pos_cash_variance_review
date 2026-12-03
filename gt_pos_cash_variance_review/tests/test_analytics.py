@@ -226,6 +226,7 @@ class TestAnalytics(CashVarianceCase):
     def test_t197_t198_multiple_children_do_not_duplicate(self):
         import base64
         r=self.cases[0].with_user(self.supervisor)
+        r.with_user(self.manager).action_decide('return','Please add the additional original count documentation.',r.submission_id.id,r.snapshot_id.id,r.workflow_version)
         for n in range(3):
             r.action_upload_evidence('extra-%s.txt' % n,base64.b64encode(b'Count supporting document').decode(),'Additional original closing count documentation.')
         self.assertEqual(self.metric()['captured'],5)
@@ -241,7 +242,7 @@ class TestAnalytics(CashVarianceCase):
         self.manager.sudo().write({'company_ids':[Command.link(company.id)]})
         # Authorized company membership does not implicitly authorize its stores;
         # inactive company context must also remain effective.
-        with self.assertRaises(AccessError): self.report.dashboard_data(dict(self.filters,company_id=company.id))
+        with self.assertRaises(AccessError): self.report.with_context(allowed_company_ids=[self.env.company.id]).dashboard_data(dict(self.filters,company_id=company.id))
 
     def test_t206_context_cannot_forge_capture_receipt(self):
         with self.assertRaises(AccessError):

@@ -102,6 +102,7 @@ export class CashVarianceDashboard extends Component {
         if (row.company_id) { extra.company_id = row.company_id.id; }
         if (row.attribution) { extra.attribution = row.attribution; }
         if (row.cashier_user_id?.id) { extra.cashier_user_id = row.cashier_user_id.id; }
+        if (row.cashier_key) { extra.cashier_key = row.cashier_key; }
         if (row.state) { extra.state = row.state; }
         if (this.state.tab === "reasons") { extra.reason_code = row.reason_code; extra.reason_label = row.reason_label; }
         this.open("captured", row.currency_id.id, extra, this.state.tab === "reasons" ? "reason" : null);

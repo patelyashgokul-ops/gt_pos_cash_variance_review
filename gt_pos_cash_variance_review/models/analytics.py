@@ -37,6 +37,7 @@ class Analysis(models.Model):
     closing_at = fields.Datetime(string='Session Closing Date', readonly=True)
     opened_at = fields.Datetime(string='Original Capture Time', readonly=True)
     cashier_identity = fields.Char(readonly=True)
+    cashier_key = fields.Char(string='Historical Cashier Key', readonly=True)
     cashier_user_id = fields.Many2one('res.users', readonly=True)
     attribution = fields.Selection(related='review_id.attribution')
     state = fields.Selection(related='review_id.state')
@@ -76,6 +77,11 @@ class Analysis(models.Model):
           SELECT r.id, r.id AS review_id, r.name, r.session_id, r.config_id,
             r.company_id, r.currency_id, r.closing_at, s.captured_at AS opened_at,
             r.cashier_identity, r.cashier_user_id, s.attribution,
+            CASE WHEN s.attribution='single' THEN COALESCE(
+              CASE WHEN jsonb_array_length(COALESCE(s.participant_employee_ids::jsonb,'[]'::jsonb))=1
+                   THEN 'employee:' || (s.participant_employee_ids::jsonb->>0) END,
+              CASE WHEN r.cashier_user_id IS NOT NULL THEN 'user:' || r.cashier_user_id::text END,
+              'snapshot:' || s.id::text) ELSE s.attribution END AS cashier_key,
             r.state, CASE WHEN s.variance=0 THEN 'matched'
               WHEN round(abs(s.variance)::numeric/c.rounding::numeric)<=round(s.tolerance::numeric/c.rounding::numeric)
               THEN 'within' ELSE 'required' END AS classification,
@@ -156,7 +162,7 @@ class Analysis(models.Model):
         self._authorize()
         supported = {'date_from', 'date_to', 'company_id', 'config_id', 'cashier_user_id',
                      'attribution', 'classification', 'state', 'currency_id', 'grouping',
-                     'min_shortages', 'min_required', 'min_shortage_amount', 'reason_code', 'reason_label'}
+                     'min_shortages', 'min_required', 'min_shortage_amount', 'reason_code', 'reason_label', 'cashier_key'}
         if filters is None:
             filters = {}
         if not isinstance(filters, dict) or set(filters) - supported:
@@ -200,7 +206,7 @@ class Analysis(models.Model):
                 if not isinstance(value, str) or value not in dict(self._fields[key].selection):
                     raise ValidationError(self.env._('Invalid selection filter.'))
                 domain.append((key, '=', value))
-        for key in ('reason_code', 'reason_label'):
+        for key in ('reason_code', 'reason_label', 'cashier_key'):
             if key in f:
                 if not isinstance(f[key], str) or len(f[key]) > 256:
                     raise ValidationError(self.env._('Invalid reason filter.'))
@@ -222,7 +228,7 @@ class Analysis(models.Model):
         return {'companies': [{'id': c.id, 'name': c.name} for c in self.env.companies],
                 'stores': [{'id': c.id, 'name': c.name, 'company_id': c.company_id.id} for c in stores],
                 'currencies': [{'id': c.id, 'name': c.name} for c in stores.currency_id],
-                'cashiers': [{'id': u.id, 'name': label or u.display_name} for u, label in cashiers if u],
+                'cashiers': list({u.id: {'id': u.id, 'name': label or u.display_name} for u, label in cashiers if u}.values()),
                 'selections': {k: self._fields[k]._description_selection(self.env) for k in ('attribution', 'classification', 'state')},
                 'today': str(fields.Date.context_today(self.with_context(tz=self.env.user.tz or 'UTC')))}
 
@@ -247,7 +253,7 @@ class Analysis(models.Model):
         result = {'filters': f, 'timezone': str(tz), 'currencies': currencies, 'counts': counts,
                   'capture_coverage': None, 'stores': [], 'cashiers': [], 'reasons': [], 'statuses': [], 'trend': []}
         for key, groups in [('stores', ['currency_id', 'company_id', 'config_id']),
-                            ('cashiers', ['currency_id', 'company_id', 'config_id', 'attribution', 'cashier_user_id', 'cashier_identity']),
+                            ('cashiers', ['currency_id', 'company_id', 'config_id', 'attribution', 'cashier_key', 'cashier_user_id', 'cashier_identity']),
                             ('reasons', ['currency_id', 'reason_code', 'reason_label']), ('statuses', ['currency_id', 'state'])]:
             rows = self._read_group(domain, groups, aggregates, limit=501)
             result[key + '_limited'] = len(rows) > 500
@@ -320,7 +326,7 @@ class Analysis(models.Model):
         if metric not in allowed:
             raise ValidationError(self.env._('Unsupported drill-down.'))
         domain += allowed[metric]
-        group = {'store': 'config_id', 'cashier': 'cashier_user_id', 'reason': 'reason_label', 'status': 'state', 'trend': 'closing_at:month'}
+        group = {'store': 'config_id', 'cashier': 'cashier_key', 'reason': 'reason_label', 'status': 'state', 'trend': 'closing_at:month'}
         if dimension is not None and dimension not in group:
             raise ValidationError(self.env._('Unsupported report dimension.'))
         return {'type': 'ir.actions.act_window', 'name': self.env._('Original Cash Variance Analysis'),
