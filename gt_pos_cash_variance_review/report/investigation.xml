@@ -1,0 +1,17 @@
+<odoo>
+    <record id="investigation_report" model="ir.actions.report"><field name="name">POS Cash Variance Investigation</field><field name="model">gt.pos.cash.variance</field><field name="report_type">qweb-pdf</field><field name="report_name">gt_pos_cash_variance_review.investigation_summary</field><field name="binding_model_id" ref="model_gt_pos_cash_variance"/><field name="group_ids" eval="[(6,0,[ref('group_cashier'),ref('group_supervisor'),ref('group_manager'),ref('group_auditor')])]"/></record>
+    <template id="investigation_summary"><t t-call="web.html_container"><t t-foreach="docs" t-as="o"><t t-set="company" t-value="o.company_id"/><t t-call="web.external_layout"><div class="page">
+        <h2>POS Cash Variance Investigation</h2><h3 t-field="o.name"/>
+        <p><strong>POS session: </strong><span t-field="o.session_id"/> · <strong>Store/register: </strong><span t-field="o.config_id"/></p>
+        <p><strong>Closing date: </strong><span t-field="o.closing_at"/> · <strong>Attribution: </strong><span t-field="o.attribution"/> <span t-field="o.cashier_identity"/></p>
+        <t t-set="original" t-value="originals[o.id]"/><h3>Original POS Closing Variance</h3>
+        <table class="table table-sm"><thead><tr><th>Expected cash</th><th>Actual cash</th><th>Original variance</th><th>Applied tolerance</th></tr></thead><tbody><tr><td><span t-field="original.expected"/></td><td><span t-field="original.actual"/></td><td><span t-field="original.variance"/></td><td><span t-field="original.tolerance"/></td></tr></tbody></table>
+        <p><strong>Current investigation status: </strong><span t-field="o.state"/></p>
+        <h3>Submitted explanation — recorded account, not established cause</h3><p><span t-field="o.submission_id.reason_code"/> · <span t-field="o.submission_id.reason_label"/></p><p t-field="o.submission_id.explanation"/>
+        <h3>Recount observations — separate from original closing facts</h3><table class="table table-sm"><thead><tr><th>Revision / outcome</th><th>Observed cash</th><th>Observed difference</th><th>Notes</th></tr></thead><tbody><tr t-foreach="o.recount_ids" t-as="count"><td><span t-field="count.revision"/> · <span t-field="count.outcome"/></td><td><span t-if="count.count_available" t-field="count.observed_cash"/><span t-else="">Unavailable</span></td><td><span t-if="count.count_available" t-field="count.observed_difference"/><span t-else="">N/A</span></td><td><span t-field="count.notes"/></td></tr></tbody></table>
+        <h3>Manager decisions</h3><div t-foreach="o.decision_ids" t-as="decision"><p><span t-field="decision.decided_at"/> · <span t-field="decision.manager_id"/> · <span t-field="decision.decision"/></p><p t-field="decision.notes"/></div>
+        <p><strong>Approval: </strong><span t-field="o.approved_by_id"/> <span t-field="o.approved_at"/></p>
+        <h3>Concise audit history</h3><table class="table table-sm"><tbody><tr t-foreach="o.event_ids.sorted('occurred_at')" t-as="event"><td t-field="event.occurred_at"/><td t-field="event.actor_id"/><td t-field="event.event_type"/><td><span t-field="event.previous_state"/> → <span t-field="event.new_state"/></td></tr></tbody></table>
+        <p><strong>Investigation approval does not represent cash recovery or an accounting adjustment.</strong></p><p>Negative variance means shortage. Positive variance means overage. Shared drawer variance is not individual liability. Supporting evidence binaries are excluded from this summary.</p>
+    </div></t></t></t></template>
+</odoo>
