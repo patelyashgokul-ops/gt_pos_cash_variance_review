@@ -3,12 +3,21 @@ import base64
 import hashlib
 import json
 import math
+from functools import wraps
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError, UserError
 from .foundation import PREFIX, Review as CapturedReview
 
 ROOT = 'gt.pos.cash.variance'
+
+
+def atomic(method):
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with self.env.cr.savepoint():
+            return method(self, *args, **kwargs)
+    return wrapped
 
 
 def meaningful(value):
@@ -220,6 +229,7 @@ class Review(models.Model):
                 summary=dict(review='Cash investigation review required', recount='Cash recount requested', explanation='Cash explanation required')[self.state],
                 date_deadline=fields.Date.context_today(self)))
 
+    @atomic
     def action_assign(self, owner_id, reviewer_id=False):
         self._lock()
         if not any(self.env.user.has_group(PREFIX + 'group_' + r) for r in ('supervisor', 'manager')):
@@ -234,6 +244,7 @@ class Review(models.Model):
         self._sync_activity()
         return True
 
+    @atomic
     def action_upload_evidence(self, name, data, description):
         self._lock()
         self._investigator(recount=self.state == 'recount')
@@ -300,6 +311,7 @@ class Review(models.Model):
         self._persist({'submission_id': submission.id, 'reason_id': reason.id, 'explanation': explanation})
         return submission
 
+    @atomic
     def action_submit_explanation(self, reason_id, explanation, evidence_ids=None):
         self._lock()
         self._investigator()
@@ -319,6 +331,7 @@ class Review(models.Model):
         if user == self.submission_id.author_id or user in (self.cashier_user_id | self.responsible_user_id) or user.id in participants + employee_users:
             raise AccessError('An independent manager must approve this investigation.')
 
+    @atomic
     def action_decide(self, decision, notes, submission_id, snapshot_id, version, investigator_id=False, instructions=False):
         self._lock()
         self._manager()
@@ -354,8 +367,8 @@ class Review(models.Model):
             submission_id=submission_id, snapshot_id=snapshot_id, recount_id=recount.id))
         if decision == 'approve':
             self._persist({'approved_by_id': self.env.uid, 'approved_at': fields.Datetime.now()})
-        self._move(dict(approve='approved', reject='rejected', return='explanation', reopen='explanation', recount='recount')[decision],
-            dict(approve='investigation_approved', reject='investigation_rejected', return='review_returned', reopen='rejected_investigation_reopened', recount='recount_requested')[decision], notes, recount)
+        self._move({'approve':'approved', 'reject':'rejected', 'return':'explanation', 'reopen':'explanation', 'recount':'recount'}[decision],
+            {'approve':'investigation_approved', 'reject':'investigation_rejected', 'return':'review_returned', 'reopen':'rejected_investigation_reopened', 'recount':'recount_requested'}[decision], notes, recount)
         return True
 
     def action_submit_recount(self, outcome, explanation, reason_id, evidence_ids=None, observed_cash=None, custody_notes=None, currency_id=None):
@@ -440,10 +453,11 @@ class Attachment(models.Model):
 class Binary(models.AbstractModel):
     _inherit = 'ir.binary'
 
-    def _find_record(self, xmlid=None, res_model='ir.attachment', res_id=None, field='raw', access_token=None):
+    def _find_record(self, xmlid=None, res_model='ir.attachment', res_id=None, access_token=None, field=None):
         # Native limited-field tokens are checked before _can_return_content.
-        if res_model == 'ir.attachment' and res_id:
-            attachment = self.env['ir.attachment'].browse(int(res_id))
+        resolved = self.env.ref(xmlid, False) if xmlid else None
+        if (resolved and resolved._name == 'ir.attachment') or (res_model == 'ir.attachment' and res_id):
+            attachment = resolved or self.env['ir.attachment'].browse(int(res_id))
             if attachment.sudo().exists() and attachment.sudo().res_model in PROTECTED_MODELS:
                 attachment.sudo(False).check_access('read')
                 access_token = None
