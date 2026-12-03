@@ -116,6 +116,13 @@ class TestAnalytics(CashVarianceCase):
         r.action_decide('recount','Please verify original cash custody and the count documentation.',r.submission_id.id,r.snapshot_id.id,r.workflow_version,investigator_id=self.supervisor.id,instructions='Check the original count documentation independently.')
         self.assertEqual(self.metric()['shortage'],68)
         self.assertEqual(self.report.search([('review_id','=',r.id)]).variance,-50)
+        import base64
+        actor=r.with_user(self.supervisor)
+        ev=actor.action_upload_evidence('recount.txt',base64.b64encode(b'Sealed original bag observed count 975').decode(),'Independent observation of original sealed cash bag.')
+        actor.action_submit_recount('verified','Original bag was recounted and documentation compared.',
+            self.env.ref(PREFIX+'reason_0').id,[ev],975,'Original sealed bag retained with witnessed continuous custody.',r.currency_id.id)
+        self.assertEqual(r.recount_ids[:1].observed_difference,-25)
+        self.assertEqual(self.metric()['shortage'],68)
 
     def test_t199_drilldown(self):
         for metric, measure in [('shortage','shortage_sessions'),('pending','pending'),('approved','approved'),('awaiting','awaiting'),('required','required')]:
