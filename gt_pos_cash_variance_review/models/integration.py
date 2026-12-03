@@ -11,7 +11,7 @@ from .foundation import PREFIX, Review
 _logger = logging.getLogger(__name__)
 READERS = ','.join(PREFIX + 'group_' + role for role in ('manager', 'supervisor', 'auditor'))
 PROTECTED = {'variance_source', 'variance_capture_status', 'variance_capture_issue',
-             'variance_status_receipt', 'variance_issue_receipt'}
+             'variance_status_receipt', 'variance_issue_receipt', 'variance_recovery_at'}
 
 
 class Session(models.Model):
@@ -21,6 +21,8 @@ class Session(models.Model):
     variance_source = fields.Text(readonly=True, copy=False, groups='base.group_no_one')
     variance_status_receipt = fields.Selection([('complete', 'Captured'), ('issue', 'Capture Issue')], readonly=True, copy=False, groups='base.group_no_one')
     variance_issue_receipt = fields.Char(readonly=True, copy=False, groups='base.group_no_one')
+    variance_recovery_at = fields.Datetime(string='Latest Committed Recovery Attempt', readonly=True, copy=False, groups=READERS,
+        help='Successful committed recovery only. Failed requests roll back; consult authorized server logs for unsuccessful attempts.')
     variance_capture_status = fields.Selection([
         ('complete', 'Captured'), ('issue', 'Capture Issue')], compute='_compute_variance_issue', search='_search_variance_issue', groups=READERS)
     variance_capture_issue = fields.Char(compute='_compute_variance_issue', groups=READERS)
@@ -144,6 +146,7 @@ class Session(models.Model):
         with self.env.cr.savepoint():
             if not self._variance_finalize(data):
                 return False
+            self._variance_write({'variance_recovery_at': fields.Datetime.now()})
         return self.action_open_cash_variance()
 
     def action_open_cash_variance(self):
