@@ -157,7 +157,7 @@ class Review(models.Model):
         values = [counts[key] for key in keys]
         if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0 for v in values):
             return {'supported': False, 'code': 'invalid_count'}
-        if len(keys) == 2 and values[0] != values[1]:
+        if len(keys) == 2 and session.currency_id.compare_amounts(values[0], values[1]):
             return {'supported': False, 'code': 'ambiguous_count'}
         native = session.get_closing_control_data()['default_cash_details']
         currency = session.currency_id
@@ -201,7 +201,8 @@ class Review(models.Model):
                     count_available=True, attribution=attribution,
                     source=dict(session=session.id, statement=session.bank_statement_id.id,
                                 cash_method=methods.id, opening_adjustments=opening_adjustments, orders=sorted(orders.ids),
-                                payments=sorted(orders.payment_ids.ids), moves=native['moves']),
+                                payments=[dict(id=p.id, order=p.pos_order_id.id, method=p.payment_method_id.id, amount=p.amount) for p in orders.payment_ids.sorted('id')],
+                                operators=sorted(operators), employees=sorted(employee_ids), moves=native['moves']),
                     provenance='Native get_closing_control_data before accounting; explicit native closing payload count')
 
     @api.model
@@ -213,9 +214,19 @@ class Review(models.Model):
         Caller must serialize native closing inputs (the live hook is Phase 2).
         """
         self._authorize_capture(session)
-        session.flush_recordset()
+        self.env.flush_all()
         self.env.cr.execute('SELECT id FROM pos_session WHERE id = %s FOR UPDATE', [session.id])
         self.env.cr.execute('SELECT id FROM pos_config WHERE id = %s FOR UPDATE', [session.config_id.id])
+        self.env.cr.execute('SELECT id FROM pos_order WHERE session_id = %s ORDER BY id FOR UPDATE', [session.id])
+        self.env.cr.execute('SELECT id FROM pos_payment WHERE session_id = %s ORDER BY id FOR UPDATE', [session.id])
+        if session.bank_statement_id:
+            self.env.cr.execute('SELECT id FROM account_bank_statement WHERE id = %s FOR UPDATE', [session.bank_statement_id.id])
+            self.env.cr.execute('SELECT id FROM account_bank_statement_line WHERE statement_id = %s ORDER BY id FOR UPDATE', [session.bank_statement_id.id])
+        # Flush and invalidate source caches while retaining the original access environment.
+        self.env['pos.order'].invalidate_model()
+        self.env['pos.payment'].invalidate_model()
+        self.env['account.bank.statement'].invalidate_model()
+        self.env['account.bank.statement.line'].invalidate_model()
         session.invalidate_recordset()
         session.config_id.invalidate_recordset()
         data = self._source_data(session, payment_method_closing)

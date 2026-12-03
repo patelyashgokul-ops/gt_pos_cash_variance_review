@@ -181,6 +181,7 @@ class TestEngine(CommonPosTest):
     def test_t25_store_isolation(self):
         review, snap = self.sale_capture()
         user = self.scoped_user('manager', stores=False)
+        self.pos_config_eur.sudo().write({'variance_user_ids': [Command.link(user.id)]})
         for rec in [review, snap]:
             self.assertFalse(self.env[rec._name].with_user(user).search([('id', '=', rec.id)]))
             with self.assertRaises(AccessError):
@@ -207,6 +208,9 @@ class TestEngine(CommonPosTest):
         self.assertTrue(review.with_user(user).read(['name']))
         self.assertTrue(snap.with_user(user).read(['actual']))
         self.assertFalse(user.has_group('point_of_sale.group_pos_user'))
+        for kind in ['list', 'form', 'search']:
+            view = self.env.ref('gt_pos_cash_variance_review.review_' + kind)
+            self.assertTrue(self.engine.with_user(user).get_view(view.id, kind)['arch'])
         with self.assertRaises(AccessError):
             self.env['gt.pos.cash.variance.reason'].with_user(user).create({'name': 'Forbidden', 'code': 'NO'})
         for rec in [review, snap]:

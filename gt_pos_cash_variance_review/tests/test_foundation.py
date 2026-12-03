@@ -74,3 +74,8 @@ class TestFoundation(CommonPosTest):
                 self.assertTrue(self.env[model].get_view(view.id, kind)['arch'])
         view = self.env.ref('gt_pos_cash_variance_review.variance_config_form')
         self.assertTrue(self.env['pos.config'].get_view(view.id, 'form')['arch'])
+
+    def test_t01_installation(self):
+        module = self.env['ir.module.module'].sudo().search([('name', '=', 'gt_pos_cash_variance_review')])
+        self.assertEqual(module.state, 'installed')
+        self.assertEqual(module.installed_version, '20.0.1.0.0')
