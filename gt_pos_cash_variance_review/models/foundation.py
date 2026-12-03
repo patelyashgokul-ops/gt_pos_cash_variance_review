@@ -1,8 +1,9 @@
 import math
 import hashlib
 import json
+from psycopg2.errors import UniqueViolation
 from odoo import api, fields, models
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, ValidationError, ConcurrencyError
 
 PREFIX = 'gt_pos_cash_variance_review.'
 
@@ -207,6 +208,22 @@ class Review(models.Model):
 
     @api.model
     def _capture(self, session, payment_method_closing=None):
+        try:
+            with self.env.cr.savepoint():
+                return self._capture_locked(session, payment_method_closing)
+        except UniqueViolation as error:
+            if error.diag.constraint_name in (
+                    'gt_pos_cash_variance_session_unique',
+                    'gt_pos_cash_variance_snapshot_revision_unique',
+                    'gt_pos_cash_variance_snapshot_fingerprint_unique'):
+                # A repeatable-read transaction may predate the winning capture.
+                # Odoo's outer request retry obtains a fresh snapshot. Returning
+                # success or searching again in this old snapshot would be wrong.
+                raise ConcurrencyError('Concurrent cash capture requires a transaction retry.') from error
+            raise
+
+    @api.model
+    def _capture_locked(self, session, payment_method_closing=None):
         """Controlled server-only service. Never accepts financial snapshot values.
 
         A session lock serializes review/revision creation. SQL constraints remain
@@ -234,6 +251,9 @@ class Review(models.Model):
             return data
         service = self.sudo()
         review = service.search([('session_id', '=', session.id)], limit=1)
+        if review:
+            self.env.cr.execute('SELECT id FROM gt_pos_cash_variance WHERE id = %s FOR UPDATE', [review.id])
+            review.invalidate_recordset()
         tolerance = review.snapshot_id.tolerance if review else session.config_id.variance_tolerance
         calculation = self._classify(session.currency_id, data['expected'], data['actual'], tolerance)
         financial = {k: data[k] for k in ('opening', 'net_cash_payments', 'cash_in', 'cash_out', 'expected', 'actual', 'count_available')}
