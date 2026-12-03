@@ -5,7 +5,7 @@
 - Install the addon and confirm the feature is disabled by default.
 - Assign configuration permissions, enable one compatible register and set tolerance.
 - Assign explicit store users and companies, supervisor and independent manager.
-- Confirm shared/unknown attribution meets your operating needs; exclusive individual custody is unavailable.
+- For individual attribution, enable documented custody and complete named cashier acceptance plus independent opening/closing witness documents before the relevant activities.
 - Close a small native cash session with an explicit actual count.
 - Confirm expected, actual, signed variance and historical tolerance.
 - Inspect Capture Issues, including missing-count limitations.

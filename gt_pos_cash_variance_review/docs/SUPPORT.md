@@ -10,7 +10,7 @@ Contact Golok Technology: patelyash.gokul@gmail.com.
 | Feature disabled | Configuration administrator with native rights must enable it per register; default is disabled |
 | Missing actual count | Backend closing may omit counts; original cash cannot be reconstructed from adjusted balances |
 | Unsupported drawer | Use one compatible native cash method/journal/statement before accounting starts; multiple/foreign/pre-accounted sources are refused |
-| Unknown attribution | One operator is not proof of exclusive custody; supervisor investigates without assigning individual blame |
+| Unknown attribution | Check optional custody mode, opening-before-activity acceptance, both witness documents, same named closer, unchanged operations and no interruption; one operator alone remains unknown |
 | Shared classification | Multiple native participants identify one drawer; no arbitrary personal allocation |
 | Manager cannot approve | Check role, active company, explicit register, assigned reviewer, latest submission/version and finalized reliable capture |
 | Self-approval refused | Use an independent manager who did not author/participate; do not remove safeguards |
@@ -33,3 +33,5 @@ whether POS/accounting behavior changed. Provide only minimum necessary syntheti
 amounts/identifiers. Never send passwords, API keys, database dumps, full receipts,
 employee identity documents or unrelated financial records. Redact hostnames and
 customer/employee details. Support hours and response times are not guaranteed.
+
+For custody issues, provide only the sanitized declaration reference, stage and diagnostic context. Keep passwords and unnecessary employee/cash-count documents private. Complete native POS accounting journal setup with an authorized administrator before restricted cashiers close their first session.

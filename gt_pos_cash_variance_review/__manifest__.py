@@ -28,10 +28,10 @@
  'maintainer': 'Golok Technology',
  'description': 'POS Cash Variance Review\n'
                 '========================\n'
-                'Preserve original native POS cash differences, investigate shortages and\n'
-                'overages, record separate recount observations and review independently\n'
-                'across authorized stores. Native POS closing and accounting remain '
-                'authoritative.\n'
-                'Native participation alone does not prove exclusive individual cash custody.\n'
-                'Shared and unknown drawers remain separate; decisions create no payroll,\n'
-                'cash recovery or accounting adjustments.'}
+                'Preserve original native cash differences, investigate shortages and overages,\n'
+                'record separate recounts and review independently across authorized stores.\n'
+                'Optional named-cashier custody requires independent opening/closing witness\n'
+                'documents, cashier acceptance before activity and native source consistency.\n'
+                'Incomplete or shared custody remains unknown/shared. Native POS calculations,\n'
+                'closing and accounting stay authoritative; approval creates no recovery,\n'
+                'payroll liability or accounting adjustments.'}

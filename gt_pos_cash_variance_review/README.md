@@ -6,10 +6,11 @@ Preserve original POS cash differences, investigate shortages and overages,
 record recount observations and obtain independent manager decisions.
 Native POS closing and accounting remain the financial source of truth.
 
-Release candidate limitation: automatic attribution supports shared and unknown
-drawers. No supported native configuration currently proves exclusive individual
-drawer custody. Verified individual cashier accountability is unavailable in this
-candidate. This is a publication blocker against the product acceptance criteria.
+Verified individual attribution is available only through the optional documented
+exclusive-custody workflow: a named cashier accepts before the first order or cash
+movement, with independent opening and closing witnesses and immutable supporting
+documents. Ordinary native sessions remain shared or unknown. These operational
+attestations do not guarantee physical access control or establish liability.
 
 ## Installation and first use
 
@@ -68,7 +69,7 @@ unsupported. Native closing remains authoritative when custom capture fails.
 | Role | Purpose |
 |---|---|
 | Configuration administrator | Configure feature, tolerance, authorized users and reasons; native POS configuration rights also apply |
-| Cashier reviewer | Reserved access to reliably verified own investigations; native shared/unknown cases are hidden |
+| Cashier reviewer | Investigate reliably documented own cases; shared/unknown cases are hidden |
 | Store supervisor | Investigate shared/unknown drawers and use authorized store analytics |
 | Variance manager | Assign investigations, decide, reopen rejection and recover reliable captures |
 | Read-only auditor | Read authorized stores, analytics, evidence and reports without POS cashier membership |
@@ -81,13 +82,51 @@ Native export permission is included for supervisor, manager and auditor roles.
 ## Attribution and historical identities
 
 Multiple native order users or employee participants identify a shared drawer.
-A single or absent operator remains unknown because participation does not prove
-exclusive custody. Session owner, closer, last order and sales proportions never
+Without a complete witnessed custody declaration, a single or absent operator
+remains unknown because participation does not prove exclusive custody. Session owner, closer, last order and sales proportions never
 establish individual responsibility. Shared differences are never allocated.
 Employee IDs and linked participant users are preserved at capture where available.
 Archiving an employee does not rewrite captured history. Earlier private phase
 checkpoints without frozen links preserve the first workflow-time resolution in
 a labelled event; this is not represented as original closing-time evidence.
+
+## Optional verified named-cashier custody
+
+1. Complete native accounting setup first, including the standard POS sales and
+   closing journals. A cashier is not granted accounting-administrator rights by
+   this addon. Enable Document Exclusive Drawer Custody per POS.
+2. Use separate named accounts and a drawer under one cashier's exclusive control.
+   Open the native session and count the opening float normally.
+3. Before any order (including cancelled orders) or cash movement, an authorized
+   supervisor/manager opens Drawer Custody from the session and witnesses opening.
+   Select the named cashier, identify the drawer/seal and upload the opening document.
+4. The named cashier signs Accept Exclusive Custody using their own authenticated
+   account before any order/cash movement. Opening facts must still match.
+5. Process sales/refunds and cash movements normally under that cashier's account.
+   Record any handover, sharing or uncertainty with Record Interruption. An
+   interrupted declaration cannot be restarted or converted into single custody.
+6. After completing the transactions, the cashier signs Declare Closing Custody
+   with a supporting document. An independent supervisor signs Witness Closing
+   with a separate document and checks the drawer/seal and retained count record.
+7. The same named cashier submits the explicit native closing count. The addon
+   verifies the authenticated statements, document hashes, native participants,
+   unchanged operations since declaration, company/store and closing identity.
+8. A complete consistent declaration captures Verified single cashier and grants
+   the cashier access to their own investigation. The cashier submits explanation
+   and evidence. A manager who neither handled the drawer nor signed the custody
+   statements independently approves. The original financial variance remains.
+
+Incomplete declarations, a different closer/operator, unlinked or multiple POS
+employees, operations changed after witnessing, interruptions or conflicting
+cash-movement actors cannot establish a single cashier. They fall back to shared
+or unknown without blocking native closing. Custody documents, statements and
+timestamps are protected through application APIs; the original declaration is
+linked from the review and retained in its immutable financial provenance.
+
+The process verifies documented operational custody under the stated conditions.
+Shared credentials, unrecorded physical access or false attestations cannot be
+detected by software alone. Do not claim hardware certification, misconduct,
+employee liability or salary deductions. No historical custody is reconstructed.
 
 ## Investigation, evidence and decisions
 
@@ -159,8 +198,8 @@ Monetary groups remain separate by currency, without conversion. Native pivots
 and graphs reject cross-currency monetary grand totals; select one currency.
 Counts may span currencies. Keep currency columns in exports. Store/cashier/reason,
 trend, status, repeated-variance and capture-health reports use the same authorized
-scope. Shared and unknown groups remain separate. Individual cashier reporting is
-reserved for reliable identities unavailable from this native integration.
+scope. Shared and unknown groups remain separate. Individual cashier reporting uses the reliable named-user identities captured by
+the complete witnessed custody workflow; other sessions remain separate.
 The open queue is limited to 40 cases and grouped tables to 500 groups; use the
 full native report for more. Repeated-variance thresholds are descriptive filters,
 not employee risk or misconduct scores.
