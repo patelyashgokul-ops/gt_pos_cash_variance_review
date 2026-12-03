@@ -103,6 +103,9 @@ a labelled event; this is not represented as original closing-time evidence.
 4. The named cashier signs Accept Exclusive Custody using their own authenticated
    account before any order/cash movement. Opening facts must still match.
 5. Process sales/refunds and cash movements normally under that cashier's account.
+   Native cash-in/out permissions remain in effect: a lead cashier who performs
+   movements needs the corresponding native POS authority. A movement recorded
+   by another user cannot establish exclusive single-cashier custody.
    Record any handover, sharing or uncertainty with Record Interruption. An
    interrupted declaration cannot be restarted or converted into single custody.
 6. After completing the transactions, the cashier signs Declare Closing Custody
