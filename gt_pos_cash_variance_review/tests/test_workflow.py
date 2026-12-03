@@ -494,6 +494,24 @@ class TestWorkflow(CashVarianceCase):
         self.submit(); self.decide()
         self.assertTrue(task.exists())
 
+    def test_employee_link_change_cannot_enable_self_approval(self):
+        if not self.participants:
+            self.skipTest('Optional POS employee attribution is not installed.')
+        self.config.open_ui()
+        self.session=self.config.current_session_id
+        self.session.set_opening_control(0,'Frozen participant-link fixture')
+        employee=self.env['hr.employee'].sudo().create({'name':'Participating manager at original closing','user_id':self.manager.id,'company_id':self.env.company.id})
+        first=self.order(600); first.sudo().employee_id=employee
+        second=self.order(400); second.sudo().employee_id=self.participants[:1]
+        self.assertTrue(self.session.close_session_from_ui({str(self.cash_payment_method.id):950})['status'])
+        self.review=self.engine.search([('session_id','=',self.session.id)])
+        self.case=self.review.with_user(self.investigator)
+        self.review.with_user(self.manager).action_assign(self.investigator.id,self.manager.id)
+        employee.user_id=False
+        self.submit()
+        with self.assertRaises(AccessError): self.decide()
+        self.assertEqual(self.review.state,'review')
+
     def test_capture_issue_activity(self):
         self.config.open_ui()
         session=self.config.current_session_id

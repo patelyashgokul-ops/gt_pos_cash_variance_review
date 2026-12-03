@@ -174,6 +174,8 @@ class Review(models.Model):
 
     def _lock(self):
         self.ensure_one()
+        if not any(self.env.user.has_group(PREFIX+'group_'+r) for r in ('cashier','supervisor','manager')):
+            raise AccessError('Investigation workflow permission required.')
         self.check_access('read')
         if self.company_id not in self.env.companies or self.env.user not in self.config_id.sudo().variance_user_ids:
             raise AccessError('Company and explicit store authorization required.')
@@ -181,6 +183,17 @@ class Review(models.Model):
         self.env.cr.execute('SELECT id FROM gt_pos_cash_variance WHERE id=%s FOR UPDATE', [self.id])
         self.invalidate_recordset()
         self.check_access('read')
+        # Phase 2 snapshots contain employee IDs, but predate frozen user links.
+        # Preserve the first workflow-time resolution without rewriting the source.
+        if self.snapshot_id and 'participant_users' not in json.loads(self.snapshot_id.provenance)['source']:
+            if not self.event_ids.filtered(lambda e:e.event_type=='participant_user_links_preserved'):
+                self._event('participant_user_links_preserved', notes=json.dumps(self._employee_users()))
+
+    def _employee_users(self):
+        employee_ids = self.participant_employee_ids or []
+        if employee_ids and 'hr.employee' in self.env:
+            return self.env['hr.employee'].sudo().with_context(active_test=False).browse(employee_ids).exists().mapped('user_id').ids
+        return []
 
     def _manager(self):
         if not self.env.user.has_group(PREFIX + 'group_manager'):
@@ -330,11 +343,12 @@ class Review(models.Model):
 
     def _independent(self):
         user = self.env.user
-        participants = json.loads(self.snapshot_id.provenance)['source'].get('operators', [])
-        employees = self.participant_employee_ids or []
-        employee_users = []
-        if employees and 'hr.employee' in self.env:
-            employee_users = self.env['hr.employee'].sudo().with_context(active_test=False).browse(employees).exists().mapped('user_id').ids
+        source = json.loads(self.snapshot_id.provenance)['source']
+        participants = source.get('operators', []) + source.get('participant_users', [])
+        baseline = self.event_ids.filtered(lambda e:e.event_type=='participant_user_links_preserved')[:1]
+        if baseline:
+            participants += json.loads(baseline.notes)
+        employee_users = self._employee_users()
         if user == self.submission_id.author_id or user in (self.cashier_user_id | self.responsible_user_id) or user.id in participants + employee_users:
             raise AccessError('An independent manager must approve this investigation.')
 
@@ -388,6 +402,7 @@ class Review(models.Model):
             {'approve':'investigation_approved', 'reject':'investigation_rejected', 'return':'review_returned', 'reopen':'rejected_investigation_reopened', 'recount':'recount_requested'}[decision], notes, recount)
         return True
 
+    @atomic
     def action_submit_recount(self, outcome, explanation, reason_id, evidence_ids=None, observed_cash=None, custody_notes=None, currency_id=None):
         self._lock()
         self._investigator(recount=True)
@@ -432,6 +447,16 @@ class Review(models.Model):
             review._event('variance_captured')
             review._event('financial_snapshot_created')
         return result
+
+    def _source_data(self, session, payment_method_closing=None):
+        data = super()._source_data(session, payment_method_closing)
+        if data.get('supported'):
+            source = data['source']
+            users = list(source.get('operators', []))
+            if source.get('employees') and 'hr.employee' in self.env:
+                users += self.env['hr.employee'].sudo().with_context(active_test=False).browse(source['employees']).exists().mapped('user_id').ids
+            source['participant_users'] = sorted(set(users))
+        return data
 
 
 PROTECTED_MODELS = {ROOT, *(ROOT + '.' + suffix for suffix in ('submission', 'evidence', 'recount', 'event', 'decision', 'snapshot'))}
