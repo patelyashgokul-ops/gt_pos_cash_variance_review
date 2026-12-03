@@ -70,6 +70,7 @@ class Review(models.Model):
     _description = 'POS cash variance review'
     _order = 'id desc'
     _check_company_auto = True
+    _reference_unique = models.Constraint('unique(name)', 'Review reference must be unique.')
     _session_unique = models.Constraint('unique(session_id)', 'Only one review per session.')
     name = fields.Char(required=True, readonly=True, copy=False)
     session_id = fields.Many2one('pos.session', required=True, ondelete='restrict', check_company=True)
@@ -211,7 +212,7 @@ class Review(models.Model):
         with self.env.cr.savepoint():
             if not review:
                 review = super(Review, service).create(dict(
-                    name=self.env['ir.sequence'].sudo().next_by_code('gt.pos.cash.variance'),
+                    name=self.env.ref(PREFIX + 'sequence_review').sudo().next_by_id(),
                     session_id=session.id, currency_id=session.currency_id.id,
                     closing_at=fields.Datetime.now(), attribution=data['attribution'],
                     **{k: calculation[k] for k in ('state', 'classification', 'direction')}))
