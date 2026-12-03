@@ -226,6 +226,7 @@ class Analysis(models.Model):
                 'currencies': [{'id': c.id, 'name': c.name} for c in stores.currency_id],
                 'cashiers': list({u.id: {'id': u.id, 'name': label or u.display_name} for u, label in cashiers if u}.values()),
                 'selections': {k: self._fields[k]._description_selection(self.env) for k in ('attribution', 'classification', 'state')},
+                'week_start': int(get_lang(self.env).week_start) - 1,
                 'today': str(fields.Date.context_today(self.with_context(tz=str(tz))))}
 
     @api.model

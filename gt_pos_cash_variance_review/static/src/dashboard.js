@@ -31,7 +31,7 @@ export class CashVarianceDashboard extends Component {
         const today = DateTime.fromISO(this.state.options.today);
         let start = today, end = today;
         if (value === "yesterday") { start = end = today.minus({ days: 1 }); }
-        if (value === "week") { start = today.startOf("week"); }
+        if (value === "week") { start = today.minus({ days: (today.weekday - 1 - this.state.options.week_start + 7) % 7 }); }
         if (value === "month") { start = today.startOf("month"); }
         if (value === "last_month") { start = today.minus({ months: 1 }).startOf("month"); end = start.endOf("month"); }
         Object.assign(this.state.filters, { date_from: start.toISODate(), date_to: end.toISODate() });
