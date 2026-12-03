@@ -161,9 +161,32 @@ class Review(models.Model):
             return {'supported': False, 'code': 'ambiguous_count'}
         native = session.get_closing_control_data()['default_cash_details']
         currency = session.currency_id
+        # Native opening differences hit profit/loss; operator movements hit
+        # suspense. Reject other accounting entries instead of calling them cash-in.
+        # Narrow sudo read after company/store/role authorization, never a new ACL.
+        journal = methods.sudo().journal_id
+        lines = session.sudo().bank_statement_line_ids
+        if session.sudo().sale_move_ids or session.sudo().refund_move_ids or session.sudo().correction_move_ids:
+            return {'supported': False, 'code': 'accounting_already_started'}
+        if journal.suspense_account_id in (journal.profit_account_id | journal.loss_account_id):
+            return {'supported': False, 'code': 'ambiguous_movement_accounts'}
         opening = session.opening_balance
-        cash_in = sum(m['amount'] for m in native['moves'] if m['amount'] > 0)
-        cash_out = -sum(m['amount'] for m in native['moves'] if m['amount'] < 0)
+        cash_in = cash_out = 0.0
+        opening_adjustments = []
+        for line in lines:
+            if line.pos_session_id != session.sudo() or line.company_id != session.company_id or line.foreign_currency_id:
+                return {'supported': False, 'code': 'ambiguous_statement_line'}
+            counterpart = line.move_id.line_ids.account_id - journal.default_account_id
+            if counterpart == journal.suspense_account_id:
+                if line.amount > 0:
+                    cash_in += line.amount
+                else:
+                    cash_out -= line.amount
+            elif len(counterpart) == 1 and counterpart in (journal.profit_account_id | journal.loss_account_id):
+                opening += line.amount
+                opening_adjustments.append(line.id)
+            else:
+                return {'supported': False, 'code': 'unsupported_statement_counterpart'}
         expected = native['amount']
         if currency.compare_amounts(opening + native['payment_amount'] + cash_in - cash_out, expected):
             return {'supported': False, 'code': 'unreconciled_components'}
@@ -177,7 +200,7 @@ class Review(models.Model):
                     expected=currency.round(expected), actual=currency.round(values[0]),
                     count_available=True, attribution=attribution,
                     source=dict(session=session.id, statement=session.bank_statement_id.id,
-                                cash_method=methods.id, orders=sorted(orders.ids),
+                                cash_method=methods.id, opening_adjustments=opening_adjustments, orders=sorted(orders.ids),
                                 payments=sorted(orders.payment_ids.ids), moves=native['moves']),
                     provenance='Native get_closing_control_data before accounting; explicit native closing payload count')
 

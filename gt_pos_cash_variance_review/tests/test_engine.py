@@ -1,6 +1,6 @@
 from odoo import Command, fields
 from odoo.tests import tagged
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, ValidationError, UserError
 from odoo.addons.point_of_sale.tests.common import CommonPosTest
 from odoo.addons.gt_pos_cash_variance_review.models.foundation import Review, Snapshot
 
@@ -36,7 +36,7 @@ class TestEngine(CommonPosTest):
         self.assertTrue(result['supported'], result)
         return result['review'], result['snapshot']
 
-    def user(self, role, name='scoped', stores=True, company=None):
+    def scoped_user(self, role, name='scoped', stores=True, company=None):
         company = company or self.env.company
         user = self.env['res.users'].sudo().create({'name': name, 'login': name,
             'company_id': company.id, 'company_ids': [Command.set(company.ids)],
@@ -163,15 +163,15 @@ class TestEngine(CommonPosTest):
         review, snap = self.sale_capture()
         other = self.env['res.company'].sudo().create({'name': 'Foreign scope'})
         reason = self.env['gt.pos.cash.variance.reason'].sudo().create({'name': 'Foreign', 'code': 'FOREIGN', 'company_id': other.id})
-        with self.assertRaises((ValidationError, AccessError)), self.cr.savepoint():
+        with self.assertRaises((UserError, AccessError)), self.cr.savepoint():
             super(Review, review).write({'reason_id': reason.id})
-        with self.assertRaises(ValidationError), self.cr.savepoint():
+        with self.assertRaises(UserError), self.cr.savepoint():
             super(Snapshot, snap).write({'company_id': other.id})
 
     def test_t24_company_isolation(self):
         review, snap = self.sale_capture()
         other = self.env['res.company'].sudo().create({'name': 'Other company'})
-        user = self.user('manager', 'foreign_manager', company=other, stores=False)
+        user = self.scoped_user('manager', 'foreign_manager', company=other, stores=False)
         for rec in [review, snap]:
             model = self.env[rec._name].with_user(user).with_context(allowed_company_ids=other.ids)
             self.assertFalse(model.search([('id', '=', rec.id)]))
@@ -180,7 +180,7 @@ class TestEngine(CommonPosTest):
 
     def test_t25_store_isolation(self):
         review, snap = self.sale_capture()
-        user = self.user('manager', stores=False)
+        user = self.scoped_user('manager', stores=False)
         for rec in [review, snap]:
             self.assertFalse(self.env[rec._name].with_user(user).search([('id', '=', rec.id)]))
             with self.assertRaises(AccessError):
@@ -203,9 +203,12 @@ class TestEngine(CommonPosTest):
 
     def test_t28_auditor(self):
         review, snap = self.sale_capture()
-        user = self.user('auditor')
+        user = self.scoped_user('auditor')
         self.assertTrue(review.with_user(user).read(['name']))
         self.assertTrue(snap.with_user(user).read(['actual']))
+        self.assertFalse(user.has_group('point_of_sale.group_pos_user'))
+        with self.assertRaises(AccessError):
+            self.env['gt.pos.cash.variance.reason'].with_user(user).create({'name': 'Forbidden', 'code': 'NO'})
         for rec in [review, snap]:
             with self.assertRaises(AccessError):
                 rec.with_user(user).write({'actual': 0})
@@ -215,7 +218,7 @@ class TestEngine(CommonPosTest):
             self.engine.with_user(user)._capture(self.session.with_user(user), {self.cash_payment_method.id: 0})
 
     def test_t29_shared(self):
-        user = self.user('cashier')
+        user = self.scoped_user('cashier')
         self.order(10)
         self.order(10, user=user)
         review = self.capture(20)['review']
@@ -226,7 +229,7 @@ class TestEngine(CommonPosTest):
     def test_t30_unknown(self):
         review, _ = self.sale_capture()
         self.assertEqual(review.attribution, 'unknown')
-        cashier = self.user('cashier')
+        cashier = self.scoped_user('cashier')
         self.assertFalse(self.engine.with_user(cashier).search([('id', '=', review.id)]))
 
     def test_t31_historical_tolerance(self):
@@ -280,10 +283,28 @@ class TestEngine(CommonPosTest):
 
     def test_personal_visibility(self):
         review, snap = self.sale_capture()
-        cashier = self.user('cashier')
-        other = self.user('cashier', 'other_cashier')
+        cashier = self.scoped_user('cashier')
+        other = self.scoped_user('cashier', 'other_cashier')
         # Visibility contract fixture only: live verified attribution is Phase 2.
         super(Review, review).write({'attribution': 'single', 'cashier_user_id': cashier.id})
         self.assertTrue(review.with_user(cashier).read(['name']))
         self.assertTrue(snap.with_user(cashier).read(['actual']))
         self.assertFalse(self.engine.with_user(other).search([('id', '=', review.id)]))
+
+    def test_native_nonzero_opening(self):
+        self.session._set_opening_control_data(5000, '')
+        snap = self.capture(5000)['snapshot']
+        self.assertEqual(snap.opening, 5000)
+        self.assertEqual(snap.cash_in, 0)
+        self.assertEqual(snap.expected, 5000)
+
+    def test_ambiguous_payment_source(self):
+        cash = self.cash_payment_method.copy({'name': 'Ambiguous second cash'})
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            self.config.payment_method_ids = [Command.link(cash.id)]
+        self.session.bank_statement_id = False
+        self.assertEqual(self.capture()['code'], 'ambiguous_cash_source')
+
+    def test_closed_source_rejected(self):
+        self.session.write({'state': 'closed'})
+        self.assertEqual(self.capture()['code'], 'unsupported_session_state')

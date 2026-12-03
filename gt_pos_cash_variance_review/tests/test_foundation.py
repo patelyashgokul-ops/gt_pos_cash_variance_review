@@ -38,6 +38,8 @@ class TestFoundation(CommonPosTest):
             config.with_user(manager).write({'variance_tolerance': -1})
         with self.assertRaises(AccessError):
             config.with_user(self.env.ref('base.user_admin')).write({'variance_tolerance': 2})
+        with self.assertRaises(AccessError):
+            self.env['pos.config'].with_user(self.env.ref('base.user_admin')).create({'name': 'Forbidden import/create', 'variance_enabled': True})
 
     def test_snapshot_mutation_guards(self):
         snapshot = self.env['gt.pos.cash.variance.snapshot']
@@ -62,3 +64,13 @@ class TestFoundation(CommonPosTest):
             view = self.env.ref('gt_pos_cash_variance_review.review_' + kind)
             result = review.get_view(view.id, kind)
             self.assertTrue(result['arch'])
+
+    def test_reason_and_snapshot_views(self):
+        from odoo import Command
+        self.env.user.sudo().write({'group_ids': [Command.link(self.env.ref('gt_pos_cash_variance_review.group_config').id), Command.link(self.env.ref('gt_pos_cash_variance_review.group_manager').id)]})
+        for prefix, model in [('reason', 'gt.pos.cash.variance.reason'), ('snapshot', 'gt.pos.cash.variance.snapshot')]:
+            for kind in ['list', 'form']:
+                view = self.env.ref('gt_pos_cash_variance_review.' + prefix + '_' + kind)
+                self.assertTrue(self.env[model].get_view(view.id, kind)['arch'])
+        view = self.env.ref('gt_pos_cash_variance_review.variance_config_form')
+        self.assertTrue(self.env['pos.config'].get_view(view.id, 'form')['arch'])
