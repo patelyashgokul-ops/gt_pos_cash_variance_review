@@ -199,8 +199,11 @@ class TestAnalytics(CashVarianceCase):
         # CommonPosTest supplies an actual EUR register and native cash method.
         original=self.config
         self.config=self.pos_config_eur
+        journal=self.cash_payment_method.journal_id.copy({'name':'P04 EUR Cash','code':'P4EC','currency_id':self.env.ref('base.EUR').id})
+        cash=self.cash_payment_method.copy({'name':'P04 EUR Cash','journal_id':journal.id})
         self.config.sudo().write({'variance_enabled':True,'variance_tolerance':5,
-            'variance_user_ids':[Command.set([self.env.uid,self.manager.id,self.supervisor.id])]})
+            'variance_user_ids':[Command.set([self.env.uid,self.manager.id,self.supervisor.id])],
+            'payment_method_ids':[Command.link(cash.id)]})
         self.config.open_ui()
         self.session=self.config.current_session_id
         self.session.set_opening_control(0,'')

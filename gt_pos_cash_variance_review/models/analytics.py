@@ -9,6 +9,7 @@ import pytz
 
 from odoo import api, fields, models, tools
 from odoo.exceptions import AccessError, ValidationError
+from odoo.tools.misc import get_lang
 from .foundation import PREFIX
 
 ROOT = 'gt.pos.cash.variance'
@@ -259,8 +260,10 @@ class Analysis(models.Model):
         trend = self.with_context(tz=str(tz))._read_group(domain, ['currency_id', 'closing_at:' + f['grouping']], aggregates)
         by_period = {(c.id, dt.date()): self._metrics(v) for c, dt, *v in trend}
         start, end = fields.Date.to_date(f['date_from']), fields.Date.to_date(f['date_to'])
+        week_start = int(get_lang(self.env).week_start) - 1
+        result['week_start'] = week_start
         def floor(d):
-            return d.replace(day=1) if f['grouping'] == 'month' else d - timedelta(days=d.weekday()) if f['grouping'] == 'week' else d
+            return d.replace(day=1) if f['grouping'] == 'month' else d - timedelta(days=(d.weekday() - week_start) % 7) if f['grouping'] == 'week' else d
         date = floor(start)
         while date <= end:
             for c in currencies:
