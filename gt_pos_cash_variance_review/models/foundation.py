@@ -235,6 +235,7 @@ class Review(models.Model):
                                 cash_method=methods.id, opening_adjustments=opening_adjustments, orders=sorted(orders.ids),
                                 payments=[dict(id=p.id, order=p.pos_order_id.id, method=p.payment_method_id.id, amount=p.amount) for p in orders.payment_ids.sorted('id')],
                                 operators=sorted(operators), employees=sorted(employee_ids),
+                                **({'custody': identity['custody']} if identity.get('custody') else {}),
                                 moves=[{key: move[key] for key in ('id', 'amount', 'date') if key in move} for move in native['moves']]),
                     provenance='Native get_closing_control_data before accounting; explicit native closing payload count')
 
@@ -294,6 +295,12 @@ class Review(models.Model):
         attribution_values = dict(attribution=data['attribution'], participant_employee_ids=data['source']['employees'],
             attribution_source='Native order operators and optional POS employee login history; no exclusive custody ledger',
             attribution_evidence=('Multiple native operators participated in one drawer; no individual allocation.' if data['attribution'] == 'shared' else 'Exclusive drawer custody cannot be established from native order operators, opening user or closing user.'))
+        custody = data['source'].get('custody', {})
+        review_identity = {}
+        if custody.get('verified') and data['attribution'] == 'single':
+            attribution_values.update(attribution_source='Independent opening/closing custody witnesses and named-cashier acceptance; native source consistency verified',
+                attribution_evidence='Documented exclusive drawer custody. Authenticated operational attestations and immutable supporting documents; no liability or hardware guarantee.')
+            review_identity = dict(cashier_user_id=custody['custodian'], responsible_user_id=custody['custodian'], cashier_identity=custody['cashier_label'])
         fingerprint = hashlib.sha256(json.dumps(dict(financial, source=data['source'], attribution=data['attribution']), sort_keys=True, default=str).encode()).hexdigest()
         if review:
             existing = review.snapshot_ids.filtered(lambda snap: snap.fingerprint == fingerprint)
@@ -308,7 +315,7 @@ class Review(models.Model):
                 review = super(Review, service).create(dict(
                     name=self.env.ref(PREFIX + 'sequence_review').sudo().next_by_id(),
                     session_id=session.id, config_id=session.config_id.id, company_id=session.company_id.id, currency_id=session.currency_id.id,
-                    closing_at=fields.Datetime.now(), **attribution_values,
+                    closing_at=fields.Datetime.now(), **attribution_values, **review_identity,
                     **{k: calculation[k] for k in ('state', 'classification', 'direction')}))
             snapshots = self.env['gt.pos.cash.variance.snapshot'].sudo().with_context({})
             snapshot = super(Snapshot, snapshots).create(dict(financial, **attribution_values,
@@ -318,7 +325,7 @@ class Review(models.Model):
                 captured_by_id=data['source'].get('closing_user') or self.env.uid,
                 provenance=json.dumps(dict(adapter=data['provenance'], source=data['source']), default=str, sort_keys=True),
                 fingerprint=fingerprint))
-            super(Review, review).write(dict(snapshot_id=snapshot.id, **attribution_values,
+            super(Review, review).write(dict(snapshot_id=snapshot.id, **attribution_values, **review_identity,
                 **{k: calculation[k] for k in ('state', 'classification', 'direction')}))
         return dict(supported=True, review=review, snapshot=snapshot, created=True)
 
