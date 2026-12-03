@@ -264,7 +264,7 @@ class Review(models.Model):
             raise ValidationError('Invalid document encoding.') from error
         if not raw or len(raw) > 20 * 1024 * 1024:
             raise ValidationError('Evidence must contain data and be at most 20 MB.')
-        attachment = super(Attachment, self.env['ir.attachment'].sudo()).create(dict(name=name.strip(),
+        attachment = super(Attachment, self.env['ir.attachment'].sudo().with_context(image_no_postprocess=True)).create(dict(name=name.strip(),
             raw=raw, res_model=ROOT, res_id=self.id, company_id=self.company_id.id, public=False, access_token=False))
         evidence = self.env[ROOT + '.evidence']._append(dict(review_id=self.id, company_id=self.company_id.id,
             name=name.strip(), description=description, attachment_id=attachment.id,
