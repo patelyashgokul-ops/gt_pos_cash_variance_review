@@ -12,22 +12,29 @@ from ..models.workflow import ROOT, PREFIX
 
 @tagged('post_install', '-at_install')
 class TestWorkflow(CashVarianceCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        for attr,role in [('investigator','supervisor'),('manager','manager'),('other_manager','manager'),('cashier','cashier'),('auditor','auditor')]:
+            user=cls.env['res.users'].sudo().create({'name':'Phase 3 '+attr,'login':'phase3_'+attr,
+                'company_id':cls.env.company.id,'company_ids':[Command.set(cls.env.company.ids)],
+                'group_ids':[Command.set([cls.env.ref(PREFIX+'group_'+role).id])]})
+            setattr(cls,attr,user)
+        cls.pos_config_usd.sudo().write({'variance_user_ids':[Command.set([cls.env.uid]+[getattr(cls,a).id for a in ('investigator','manager','other_manager','cashier','auditor')])]})
+        cls.participants = cls.env['hr.employee'] if 'hr.employee' in cls.env else None
+        if 'employee_id' in cls.env['pos.order']._fields:
+            for user in [cls.investigator,cls.cashier]:
+                cls.participants |= cls.env['hr.employee'].sudo().create({'name':user.name,'user_id':user.id,'company_id':cls.env.company.id})
+
     def setUp(self):
         super().setUp()
-        self.investigator = self.scoped_user('supervisor', 'phase3_investigator')
-        self.manager = self.scoped_user('manager', 'phase3_manager')
-        self.other_manager = self.scoped_user('manager', 'phase3_other_manager')
-        self.cashier = self.scoped_user('cashier', 'phase3_cashier')
-        self.auditor = self.scoped_user('auditor', 'phase3_auditor')
         self.config.sudo().variance_tolerance = 5
         first = self.order(600, user=self.investigator)
         second = self.order(400, user=self.cashier)
-        self.participants = self.env['hr.employee'] if 'hr.employee' in self.env else None
         if 'employee_id' in first._fields:
             for order, user in [(first,self.investigator),(second,self.cashier)]:
-                employee = self.env['hr.employee'].sudo().create({'name':user.name, 'user_id':user.id, 'company_id':self.env.company.id})
+                employee = self.participants.filtered(lambda e:e.user_id==user)
                 order.sudo().employee_id = employee
-                self.participants |= employee
         self.assertTrue(self.session.close_session_from_ui({str(self.cash_payment_method.id): 950})['status'])
         self.review = self.engine.search([('session_id', '=', self.session.id)])
         self.case = self.review.with_user(self.investigator)
@@ -476,3 +483,50 @@ class TestWorkflow(CashVarianceCase):
     def test_reviewer_assignment_enforced(self):
         self.submit()
         with self.assertRaises(AccessError): self.decide(user=self.other_manager)
+
+    def test_unrelated_activity_retained(self):
+        task=self.env['mail.activity'].sudo().with_context(mail_activity_quick_update=True).create({
+            'res_model_id':self.env['ir.model']._get_id(ROOT),'res_id':self.review.id,
+            'activity_type_id':self.env.ref('mail.mail_activity_data_todo').id,
+            'user_id':self.manager.id,'summary':'Unrelated user-created follow-up'})
+        self.submit(); self.decide()
+        self.assertTrue(task.exists())
+
+    def test_capture_issue_activity(self):
+        self.config.open_ui()
+        session=self.config.current_session_id
+        session.set_opening_control(0,'No-count diagnostic fixture')
+        self.assertTrue(session.close_session_from_ui()['status'])
+        tasks=self.env['mail.activity'].sudo().search([('res_model','=','pos.session'),('res_id','=',session.id),
+            ('activity_type_id','=',self.env.ref(PREFIX+'activity_capture_issue').id)])
+        self.assertEqual(len(tasks),1)
+        self.assertIn(tasks.user_id,self.config.sudo().variance_user_ids)
+        self.assertEqual(session.variance_capture_status,'issue')
+
+    def test_three_stores_two_companies(self):
+        """Actual native records in A1, A2 and B1, with independent scopes."""
+        other_company=self._create_company(name='Phase 3 Company B',currency_id=self.env.company.currency_id.id)
+        buser=self.scoped_user('manager','manager_b1',stores=False,company=other_company)
+        a2user=self.scoped_user('manager','manager_a2',stores=False)
+        a2=self.env['pos.config'].sudo().create({'name':'Store A2','variance_user_ids':[Command.link(a2user.id)]})
+        b1=self.env['pos.config'].sudo().with_company(other_company).create({'name':'Store B1','variance_enabled':True,
+            'variance_user_ids':[Command.link(buser.id)]})
+        b1.open_ui()
+        session=b1.current_session_id
+        session.set_opening_control(100,'Original opening float')
+        cash=session.payment_method_ids.filtered(lambda p:p.type=='cash')
+        self.assertTrue(session.close_session_from_ui({str(cash.id):90})['status'])
+        foreign=self.env[ROOT].sudo().search([('session_id','=',session.id)])
+        self.assertEqual(foreign.variance,-10)
+        self.assertEqual(foreign.company_id,other_company)
+        self.assertTrue(foreign.with_user(buser).with_company(other_company).read(['variance']))
+        for user in [self.manager,a2user]:
+            with self.assertRaises(AccessError): foreign.with_user(user).read(['variance'])
+        with self.assertRaises(AccessError): self.review.with_user(buser).with_company(other_company).read(['variance'])
+        with self.assertRaises(AccessError): self.review.with_user(a2user).read(['variance'])
+        # Legitimate multi-company membership still requires each explicit store.
+        self.manager.sudo().write({'company_ids':[Command.link(other_company.id)]})
+        with self.assertRaises(AccessError): foreign.with_user(self.manager).with_company(other_company).read(['variance'])
+        b1.sudo().write({'variance_user_ids':[Command.link(self.manager.id)]})
+        self.assertTrue(foreign.with_user(self.manager).with_company(other_company).read(['variance']))
+        self.assertEqual(a2.company_id,self.review.company_id)
