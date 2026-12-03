@@ -191,6 +191,10 @@ class TestAnalytics(CashVarianceCase):
         self.assertEqual(rows[0][0],-53)
         sets=self.report._read_grouping_sets([('config_id','=',self.config.id)],[[],['currency_id']],['net:sum'])
         self.assertEqual(sets[0][0][0],-53)
+        with self.assertRaises(ValidationError):
+            self.report._read_group([],[],['review_id.snapshot_id.variance:sum'])
+        with self.assertRaises(ValidationError):
+            self.report._read_grouping_sets([],[[]],['review_id.snapshot_id.variance:sum'])
 
     def test_t220_native_views(self):
         for kind in ['list','search','pivot','graph','form']:

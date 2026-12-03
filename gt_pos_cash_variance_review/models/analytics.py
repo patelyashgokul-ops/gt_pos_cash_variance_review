@@ -124,6 +124,7 @@ class Analysis(models.Model):
 
     @api.model
     def _read_group(self, domain, groupby=(), aggregates=(), having=(), offset=0, limit=None, order=None):
+        self._check_report_aggregations([groupby], aggregates)
         if any(a.split(':')[0] in MONEY for a in aggregates) and 'currency_id' not in groupby:
             currencies = super()._read_group(domain, ['currency_id'], [])
             if len(currencies) > 1:
@@ -132,10 +133,19 @@ class Analysis(models.Model):
 
     @api.model
     def _read_grouping_sets(self, domain, grouping_sets, aggregates=(), order=None):
+        self._check_report_aggregations(grouping_sets, aggregates)
         if any(a.split(':')[0] in MONEY for a in aggregates) and any('currency_id' not in g for g in grouping_sets):
             if len(super()._read_group(domain, ['currency_id'], [])) > 1:
                 raise ValidationError(self.env._('Select one currency before displaying monetary pivot totals.'))
         return super()._read_grouping_sets(domain, grouping_sets, aggregates, order)
+
+    @api.model
+    def _check_report_aggregations(self, grouping_sets, aggregates):
+        # Native reporting RPCs must not join revisions through relational field
+        # paths and thereby bypass the original grain or the currency guard.
+        specs = list(aggregates) + [spec for group in grouping_sets for spec in group]
+        if any(not isinstance(spec, str) or '.' in spec.split(':', 1)[0] for spec in specs):
+            raise ValidationError(self.env._('Aggregate direct original closing report fields only.'))
 
     def action_open_investigation(self):
         self.ensure_one()
@@ -334,7 +344,10 @@ class Analysis(models.Model):
         if not isinstance(metric, str) or metric not in allowed:
             raise ValidationError(self.env._('Unsupported drill-down.'))
         domain += allowed[metric]
-        group = {'store': 'config_id', 'cashier': 'cashier_key', 'reason': 'reason_label', 'status': 'state', 'trend': 'closing_at:month'}
+        group = {'store': ['currency_id', 'company_id', 'config_id'],
+                 'cashier': ['currency_id', 'company_id', 'config_id', 'attribution', 'cashier_key'],
+                 'reason': ['currency_id', 'reason_code', 'reason_label'],
+                 'status': ['currency_id', 'state'], 'trend': ['currency_id', 'closing_at:month']}
         if dimension is not None and (not isinstance(dimension, str) or dimension not in group):
             raise ValidationError(self.env._('Unsupported report dimension.'))
         action = self.env['ir.actions.actions']._for_xml_id(PREFIX + 'analysis_action')
