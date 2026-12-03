@@ -37,7 +37,7 @@ class Session(models.Model):
     variance_capture_issue = fields.Char(compute='_compute_variance_issue', search='_search_variance_issue_code', groups=READERS)
     variance_review_ids = fields.One2many('gt.pos.cash.variance', 'session_id', groups=READERS)
 
-    @api.depends_context('uid', 'company')
+    @api.depends_context('uid', 'company', 'allowed_company_ids')
     def _compute_variance_issue(self):
         for session in self:
             allowed = self.env.su or (session.company_id in self.env.companies and self.env.user in session.config_id.variance_user_ids)
