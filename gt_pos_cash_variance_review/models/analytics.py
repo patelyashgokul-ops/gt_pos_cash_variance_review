@@ -197,7 +197,7 @@ class Analysis(models.Model):
         for key in ('attribution', 'classification', 'state'):
             value = f.get(key)
             if value:
-                if value not in dict(self._fields[key].selection):
+                if not isinstance(value, str) or value not in dict(self._fields[key].selection):
                     raise ValidationError(self.env._('Invalid selection filter.'))
                 domain.append((key, '=', value))
         for key in ('reason_code', 'reason_label'):
@@ -338,3 +338,19 @@ class InvestigationReport(models.AbstractModel):
         originals = self.env[ROOT + '.snapshot'].search([('review_id', 'in', docs.ids)], order='revision,id')
         return {'doc_ids': docs.ids, 'doc_model': ROOT, 'docs': docs,
                 'originals': {r.id: originals.filtered(lambda s: s.review_id == r)[:1] for r in docs}}
+
+
+class ReviewIndexes(models.Model):
+    _inherit = ROOT
+    # Date-range reporting and ordered per-case activity lookup are the hot paths.
+    closing_at = fields.Datetime(index=True)
+
+
+class EventIndexes(models.Model):
+    _inherit = ROOT + '.event'
+    review_id = fields.Many2one(index=True)
+
+
+class DecisionIndexes(models.Model):
+    _inherit = ROOT + '.decision'
+    review_id = fields.Many2one(index=True)
