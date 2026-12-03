@@ -195,10 +195,10 @@ class Review(models.Model):
             return self.env['hr.employee'].sudo().with_context(active_test=False).browse(employee_ids).exists().mapped('user_id').ids
         return []
 
-    def _manager(self):
+    def _manager(self, enforce_reviewer=True):
         if not self.env.user.has_group(PREFIX + 'group_manager'):
             raise AccessError('Variance manager permission required.')
-        if self.reviewer_id and self.reviewer_id != self.env.user:
+        if enforce_reviewer and self.reviewer_id and self.reviewer_id != self.env.user:
             raise AccessError('Only the assigned reviewer may decide this investigation.')
 
     def _eligible(self, user, reviewer=False):
@@ -241,7 +241,11 @@ class Review(models.Model):
         activities.unlink()
         target = self.reviewer_id if self.state == 'review' else self.recount_ids[:1].investigator_id if self.state == 'recount' else self.owner_id if self.state == 'explanation' else False
         if target:
-            self._eligible(target, reviewer=self.state == 'review')
+            try:
+                self._eligible(target, reviewer=self.state == 'review')
+            except AccessError:
+                self._event('investigation_assignment_required', notes='The previous assignee is no longer eligible. An authorized supervisor or manager must reassign this task.')
+                return
             self.env['mail.activity'].sudo().with_context({}, mail_activity_quick_update=True).create(dict(res_model_id=self.env['ir.model']._get_id(ROOT),
                 res_id=self.id, activity_type_id=activity_type.id, user_id=target.id,
                 summary=dict(review='Cash investigation review required', recount='Cash recount requested', explanation='Cash explanation required')[self.state],
@@ -356,7 +360,7 @@ class Review(models.Model):
     @atomic
     def action_decide(self, decision, notes, submission_id, snapshot_id, version, investigator_id=False, instructions=False):
         self._lock()
-        self._manager()
+        self._manager(enforce_reviewer=decision != 'reopen')
         notes = meaningful(notes)
         required_state = 'rejected' if decision == 'reopen' else 'review'
         if decision not in ('approve', 'reject', 'return', 'reopen', 'recount') or self.state != required_state:

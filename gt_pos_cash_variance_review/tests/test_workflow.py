@@ -553,6 +553,21 @@ class TestWorkflow(CashVarianceCase):
         self.assertIn(tasks.user_id,self.config.sudo().variance_user_ids)
         self.assertEqual(session.variance_capture_status,'issue')
 
+    def test_reopen_after_reviewer_and_owner_archival(self):
+        self.submit(); self.decide('reject')
+        self.manager.sudo().active=False
+        self.investigator.sudo().active=False
+        self.decide('reopen',user=self.other_manager)
+        self.assertEqual(self.review.state,'explanation')
+        self.assertFalse(self.activities())
+        self.assertIn('investigation_assignment_required',self.review.event_ids.mapped('event_type'))
+        replacement=self.scoped_user('supervisor','replacement_investigator')
+        self.review.with_user(self.other_manager).action_assign(replacement.id,self.other_manager.id)
+        self.case=self.review.with_user(replacement)
+        self.submit(); self.decide(user=self.other_manager)
+        self.assertEqual(self.review.state,'approved')
+        self.assertEqual(len(self.review.submission_ids),2)
+
     def test_three_stores_two_companies(self):
         """Actual native records in A1, A2 and B1, with independent scopes."""
         other_company=self._create_company(name='Phase 3 Company B',currency_id=self.env.company.currency_id.id)
