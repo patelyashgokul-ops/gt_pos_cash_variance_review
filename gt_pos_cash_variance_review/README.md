@@ -1,6 +1,6 @@
 # POS Cash Variance Review
 
-Golok Technology | Odoo 20 Community | 20.0.2.0.0 | OPL-1
+Golok Technology | Odoo 20 Community | 20.0.3.0.0 | OPL-1
 Support: patelyash.gokul@gmail.com | Store price: USD 99
 
 Review POS cash shortages and overages without replacing native closing or accounting.
