@@ -11,7 +11,7 @@ from .foundation import PREFIX, Review
 _logger = logging.getLogger(__name__)
 READERS = ','.join(PREFIX + 'group_' + role for role in ('manager', 'supervisor', 'auditor'))
 PROTECTED = {'variance_source', 'variance_capture_status', 'variance_capture_issue',
-             'variance_status_receipt', 'variance_issue_receipt', 'variance_recovery_at'}
+             'variance_status_receipt', 'variance_issue_receipt', 'variance_recovery_at', 'variance_last_issue'}
 
 
 class Session(models.Model):
@@ -23,6 +23,8 @@ class Session(models.Model):
     variance_issue_receipt = fields.Char(readonly=True, copy=False, groups='base.group_no_one')
     variance_recovery_at = fields.Datetime(string='Latest Committed Recovery Attempt', readonly=True, copy=False, groups=READERS,
         help='Successful committed recovery only. Failed requests roll back; consult authorized server logs for unsuccessful attempts.')
+    variance_last_issue = fields.Char(string='Last Recorded Capture Diagnostic', readonly=True, copy=False, groups=READERS,
+        help='Preserved diagnostic category after successful recovery. Older resolved captures without this evidence remain unavailable.')
     variance_capture_status = fields.Selection([
         ('complete', 'Captured'), ('issue', 'Capture Issue')], compute='_compute_variance_issue', search='_search_variance_issue', groups=READERS)
     variance_capture_issue = fields.Char(compute='_compute_variance_issue', groups=READERS)
@@ -131,6 +133,8 @@ class Session(models.Model):
             except Exception:
                 _logger.exception('Cash variance persistence failed for POS session %s', self.id)
                 self._variance_write({'variance_capture_status': 'issue', 'variance_capture_issue': 'review_persistence_failed'})
+        if self.sudo().variance_status_receipt == 'issue':
+            self._variance_write({'variance_last_issue': self.sudo().variance_issue_receipt})
         return result
 
     def action_retry_variance_capture(self):
@@ -145,6 +149,8 @@ class Session(models.Model):
         # Eligibility is the protected capture receipt, never current feature settings
         # or an arbitrary historical closed session selected by the caller.
         with self.env.cr.savepoint():
+            if self.sudo().variance_status_receipt == 'issue':
+                self._variance_write({'variance_last_issue': self.sudo().variance_issue_receipt})
             if not self._variance_finalize(data):
                 return False
             self._variance_write({'variance_recovery_at': fields.Datetime.now()})
