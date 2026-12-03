@@ -28,6 +28,13 @@ class Config(models.Model):
                 raise AccessError('Variance configuration administrator required.')
         return super()._check_variance_config(vals)
 
+    def write(self, vals):
+        if {'company_id','currency_id'}.intersection(vals):
+            self.check_access('write')
+            if self.env[ROOT].sudo().search_count([('config_id','in',self.ids)]):
+                raise ValidationError('Registers with custody history cannot change company or currency.')
+        return super().write(vals)
+
 
 class Custody(models.Model):
     _name = ROOT
@@ -43,6 +50,7 @@ class Custody(models.Model):
     drawer_label = fields.Char(required=True, readonly=True)
     state = fields.Selection([('proposed','Awaiting Cashier Acceptance'),('active','Custody Accepted'),
         ('declared','Awaiting Closing Witness'),('witnessed','Closing Witnessed'),('interrupted','Interrupted / Unverified')], required=True, readonly=True)
+    session_state = fields.Selection(related='session_id.state',readonly=True)
     opening_fingerprint = fields.Char(required=True, readonly=True)
     closing_fingerprint = fields.Char(readonly=True)
     event_ids = fields.One2many(ROOT + '.event', 'custody_id', string='Signed custody history', readonly=True)
@@ -218,6 +226,13 @@ class Session(models.Model):
     _inherit='pos.session'
     variance_custody_ids=fields.One2many(ROOT,'session_id',string='Drawer Custody',groups=ROLES)
 
+    def write(self, vals):
+        if {'config_id','company_id','currency_id'}.intersection(vals):
+            self.check_access('write')
+            if self.env[ROOT].sudo().search_count([('session_id','in',self.ids)]):
+                raise ValidationError('Sessions with custody history cannot be reassigned.')
+        return super().write(vals)
+
     def action_open_custody(self):
         self.ensure_one();self.env[ROOT]._authorize_session(self)
         records=self.env[ROOT].search([('session_id','=',self.id)])
@@ -241,15 +256,30 @@ class Review(models.Model):
                        'checksum':e.checksum or False,'notes':e.notes} for e in events],
             'verified':False,'basis':'Authenticated two-party contemporaneous custody statements; no hardware guarantee'}
         result['custody']=source
+        if record.config_id!=session.config_id or record.company_id!=session.company_id:
+            return result
         # Native participation can invalidate a declaration, never create one.
         if result['attribution']=='shared':return result
         if record.state!='witnessed':return result
         if [e.operation for e in events]!=['propose','accept','declare','witness']:return result
         user=record.custodian_id
         if (not user.active or session.company_id not in user.company_ids or session.env.uid!=user.id
+                or user not in session.config_id.sudo().variance_user_ids or not user.has_group(PREFIX+'group_cashier')
                 or events[1].actor_id!=user or events[2].actor_id!=user
                 or events[0].actor_id==user or events[3].actor_id==user):return result
         if result['operators'] and result['operators']!=[user.id]:return result
+        cash=session.payment_method_ids.filtered(lambda p:p.type=='cash')
+        if len(cash)!=1:return result
+        journal=cash.sudo().journal_id
+        movement_users=set()
+        for line in session.sudo().bank_statement_line_ids:
+            counterpart=line.move_id.line_ids.account_id-journal.default_account_id
+            if counterpart==journal.suspense_account_id:
+                movement_users.update([line.create_uid.id,line.write_uid.id])
+        source['movement_users']=sorted(movement_users)
+        if movement_users-{user.id}:
+            result['attribution']='shared'
+            return result
         if result['employees']:
             employees=self.env['hr.employee'].sudo().with_context(active_test=False).browse(result['employees']).exists()
             if len(employees)!=1 or employees.user_id!=user:return result

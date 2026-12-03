@@ -20,6 +20,9 @@ class TestCustody(CashVarianceCase):
         self.manager=self.scoped_user('manager','custody_manager')
         self.outsider=self.scoped_user('manager','custody_outsider',stores=False)
         self.config.sudo().write({'variance_custody_enabled':True,'variance_tolerance':5})
+        journals=self.env['account.journal'].sudo().with_company(self.config.company_id)
+        journals._ensure_company_account_journal()
+        journals._ensure_company_closing_journal()
         self.service=self.env['gt.pos.cash.custody']
 
     def propose(self):
@@ -176,6 +179,16 @@ class TestCustody(CashVarianceCase):
         with self.assertRaises(AccessError):self.config.with_user(self.cashier).write({'variance_custody_enabled':False})
         self.config.sudo().variance_custody_enabled=False
         with self.assertRaises(UserError):self.propose()
+
+    def test_custody_prevents_source_reassignment(self):
+        self.start()
+        with self.assertRaises(ValidationError):self.session.sudo().write({'config_id':self.config.id})
+        with self.assertRaises(ValidationError):self.config.sudo().write({'company_id':self.config.company_id.id})
+
+    def test_other_cash_movement_user_prevents_single_attribution(self):
+        self.start();self.order(1000,user=self.cashier)
+        self.session.try_cash_in_out('in',100,'Other operator float',self.env.user.partner_id.id)
+        self.end();self.assertEqual(self.close(actual=1050).attribution,'shared')
 
     def test_custody_views_and_wizard(self):
         self.start()

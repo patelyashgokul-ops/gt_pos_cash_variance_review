@@ -296,7 +296,7 @@ class Review(models.Model):
             attribution_source='Native order operators and optional POS employee login history; no exclusive custody ledger',
             attribution_evidence=('Multiple native operators participated in one drawer; no individual allocation.' if data['attribution'] == 'shared' else 'Exclusive drawer custody cannot be established from native order operators, opening user or closing user.'))
         custody = data['source'].get('custody', {})
-        review_identity = {}
+        review_identity = dict(cashier_user_id=False, responsible_user_id=False, cashier_identity=False)
         if custody.get('verified') and data['attribution'] == 'single':
             attribution_values.update(attribution_source='Independent opening/closing custody witnesses and named-cashier acceptance; native source consistency verified',
                 attribution_evidence='Documented exclusive drawer custody. Authenticated operational attestations and immutable supporting documents; no liability or hardware guarantee.')
