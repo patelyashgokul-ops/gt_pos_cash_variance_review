@@ -31,6 +31,8 @@ Cashier reviewer, Store supervisor, Variance manager, Read-only auditor and Conf
 
 The optional Community `pos_hr` module supplies order employee IDs and session logged-employee history. Only existing employees belonging to the source company are retained as historical IDs. Employees are never inferred from the opener, closer or sales ranking. No names/private employee details, HR ACLs or hard HR dependency are added. Archiving employees or changing order/session users does not rewrite captured identities.
 
+New captures also freeze the linked system-user IDs of participating employees inside immutable source provenance. Changing an employee's linked user later cannot remove that approval exclusion. Legacy Phase 2 snapshots preserve their original operator/employee IDs; the first workflow action records the then-current employee-to-user resolution in a labelled protected event. This resolution is workflow-time evidence and is not represented as an original closing-time fact. Approval excludes both preserved and currently linked users.
+
 Auditors receive custom read permissions without native POS cashier permissions. Their separate Cash Variance Audit entry avoids granting access to unrelated POS records. Other review menus appear under Point of Sale. All review/snapshot public create, write, copy and delete operations are blocked, including sudo and context-flag attempts. Reasons referenced by history must be archived.
 
 Concurrency uses source row locks, review row locks, PostgreSQL unique constraints and Odoo's native whole-transaction retry mechanism. A stale concurrent capture raises ConcurrencyError; external server callers must use the standard Odoo transaction retry boundary. No manual commits occur in the addon.

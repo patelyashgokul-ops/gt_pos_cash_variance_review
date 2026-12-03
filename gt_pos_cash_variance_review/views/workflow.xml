@@ -174,8 +174,8 @@
         <field name="investigator_id"/>
         <field name="outcome"/>
         <field name="count_available"/>
-        <field name="observed_cash"/>
-        <field name="observed_difference"/>
+        <field name="observed_cash" invisible="not count_available"/>
+        <field name="observed_difference" invisible="not count_available"/>
         <field name="currency_id"/>
         <field name="custody_notes"/>
         <field name="counted_by_id"/>
@@ -201,8 +201,8 @@
             <field name="investigator_id"/>
             <field name="outcome"/>
             <field name="count_available"/>
-            <field name="observed_cash"/>
-            <field name="observed_difference"/>
+            <field name="observed_cash" invisible="not count_available"/>
+            <field name="observed_difference" invisible="not count_available"/>
             <field name="currency_id"/>
             <field name="custody_notes"/>
             <field name="counted_by_id"/>
