@@ -99,11 +99,11 @@ export class CashVarianceDashboard extends Component {
         if (row.attribution) { extra.attribution = row.attribution; }
         if (row.cashier_user_id?.id) { extra.cashier_user_id = row.cashier_user_id.id; }
         if (row.state) { extra.state = row.state; }
-        // Reason-specific drill-down uses the native report's reason grouping.
+        if (this.state.tab === "reasons") { extra.reason_code = row.reason_code; extra.reason_label = row.reason_label; }
         this.open("captured", row.currency_id.id, extra, this.state.tab === "reasons" ? "reason" : null);
     }
     get bars() {
-        const currency = this.state.filters.currency_id || this.state.data?.currencies[0]?.id;
+        const currency = this.state.data?.filters.currency_id || this.state.data?.currencies[0]?.id;
         const rows = (this.state.data?.stores || []).filter(r => r.currency_id.id === currency).sort((a, b) => b.shortage - a.shortage).slice(0, 10);
         const max = Math.max(1, ...rows.map(r => r.shortage));
         return rows.map(r => ({ ...r, width: (100 * r.shortage / max) + "%" }));

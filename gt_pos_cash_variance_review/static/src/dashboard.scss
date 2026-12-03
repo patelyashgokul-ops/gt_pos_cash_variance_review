@@ -14,3 +14,9 @@
     .o_cvr_bar { display: block; height: 100%; background: #315dc4; min-width: 1px; }
     table { white-space: nowrap; font-size: .85rem; }
 }
+
+.o_cvr_trend { display:flex; gap:10px; overflow-x:auto; padding:15px 0; min-height:185px; }
+.o_cvr_trend_period { min-width:48px; text-align:center; font-size:.7rem; flex:1; }
+.o_cvr_trend_bars { height:140px; display:flex; gap:3px; align-items:flex-end; justify-content:center; border-bottom:1px solid #9aa9be; }
+.o_cvr_trend_shortage { background:#b73646; width:14px; }
+.o_cvr_trend_overage { background:#288061; width:14px; }

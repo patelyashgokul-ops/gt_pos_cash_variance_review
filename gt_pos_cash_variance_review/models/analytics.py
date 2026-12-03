@@ -155,7 +155,7 @@ class Analysis(models.Model):
         self._authorize()
         supported = {'date_from', 'date_to', 'company_id', 'config_id', 'cashier_user_id',
                      'attribution', 'classification', 'state', 'currency_id', 'grouping',
-                     'min_shortages', 'min_required', 'min_shortage_amount'}
+                     'min_shortages', 'min_required', 'min_shortage_amount', 'reason_code', 'reason_label'}
         if filters is None:
             filters = {}
         if not isinstance(filters, dict) or set(filters) - supported:
@@ -199,6 +199,11 @@ class Analysis(models.Model):
                 if value not in dict(self._fields[key].selection):
                     raise ValidationError(self.env._('Invalid selection filter.'))
                 domain.append((key, '=', value))
+        for key in ('reason_code', 'reason_label'):
+            if key in f:
+                if not isinstance(f[key], str) or len(f[key]) > 256:
+                    raise ValidationError(self.env._('Invalid reason filter.'))
+                domain.append((key, '=', f[key]))
         for key in ('min_shortages', 'min_required', 'min_shortage_amount'):
             value = f.get(key, 0)
             if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
@@ -268,6 +273,12 @@ class Analysis(models.Model):
         issue_domain = self._issue_domain(f, domain, stores)
         sessions = self.env['pos.session']
         result['capture_issues'] = sessions.search_count(issue_domain)
+        result['capture_health'] = [{'store_id': config.id, 'store': config.display_name,
+            'currency_id': currency.id, 'currency': currency.name, 'affected_sessions': count}
+            for config, currency, count in sessions._read_group(issue_domain, ['config_id', 'currency_id'], ['__count'])]
+        for row in result['stores']:
+            row['capture_issues'] = sum(h['affected_sessions'] for h in result['capture_health']
+                                       if h['store_id'] == row['config_id']['id'] and h['currency_id'] == row['currency_id']['id'])
         result['capture_health_scope'] = self.env._('Closing period, company, store and currency; attribution and workflow filters do not apply to missing snapshots.')
         queue = self.search(domain + [('state', 'in', list(PENDING))], limit=40, order='opened_at, id')
         now = fields.Datetime.now()
