@@ -16,8 +16,9 @@
                     <field name="variance_review_ids" invisible="1"/>
                     <field name="variance_capture_status" widget="badge"/>
                     <field name="variance_capture_issue" invisible="variance_capture_status != 'issue'"/>
+                    <field name="variance_recovery_available" invisible="1"/>
                     <button name="action_retry_variance_capture" type="object" string="Recover Cash Variance"
-                            groups="gt_pos_cash_variance_review.group_manager" invisible="variance_capture_status != 'issue'"/>
+                            groups="gt_pos_cash_variance_review.group_manager" invisible="variance_capture_status != 'issue' or not variance_recovery_available"/>
                 </group>
             </xpath>
         </field>
