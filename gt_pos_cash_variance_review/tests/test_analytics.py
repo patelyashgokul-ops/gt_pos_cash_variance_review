@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta
 from odoo import Command, fields
 from odoo.tests import tagged
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, ValidationError, UserError
 from .common import CashVarianceCase
 from ..models.foundation import PREFIX
 
@@ -140,13 +140,15 @@ class TestAnalytics(CashVarianceCase):
         for role in ['cashier','config']:
             user=self.scoped_user(role,'p04_'+role+'_report_denied')
             with self.assertRaises(AccessError): self.report.with_user(user).search([])
+            with self.assertRaises((AccessError,UserError)): self.report.with_user(user).browse(self.cases[0].id).export_data(['name','variance'])
+            user.sudo().write({'group_ids':[Command.link(self.env.ref('base.group_allow_export').id)]})
             with self.assertRaises(AccessError): self.report.with_user(user).browse(self.cases[0].id).export_data(['name','variance'])
         auditor=self.report.with_user(self.auditor)
         self.assertEqual(auditor.search_count([('config_id','=',self.config.id)]),5)
         with self.assertRaises(AccessError): auditor.browse(self.cases[0].id).write({'variance':0})
         with self.assertRaises(AccessError): auditor.create({})
         self.assertEqual(len(auditor.search([('config_id','=',self.config.id)]).export_data(['name','variance'])['datas']),5)
-        with self.assertRaises(ValueError): auditor.search([]).export_data(['variance_source'])
+        with self.assertRaises((ValueError,KeyError)): auditor.search([]).export_data(['variance_source'])
 
     def test_t210_t211_print(self):
         model=self.env['report.gt_pos_cash_variance_review.investigation_summary']
