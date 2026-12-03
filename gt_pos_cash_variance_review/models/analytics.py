@@ -161,7 +161,10 @@ class Analysis(models.Model):
         if not isinstance(filters, dict) or set(filters) - supported:
             raise ValidationError(self.env._('Unsupported analytics filters.'))
         f = dict(filters)
-        tz = pytz.timezone(self.env.user.tz or 'UTC')
+        timezone = self.env.context.get('tz') or self.env.user.tz or 'UTC'
+        if not isinstance(timezone, str) or timezone not in pytz.all_timezones_set:
+            raise ValidationError(self.env._('Choose a supported reporting timezone.'))
+        tz = pytz.timezone(timezone)
         today = datetime.now(tz).date()
         try:
             start = fields.Date.to_date(f.get('date_from') or today.replace(day=1))
@@ -216,14 +219,14 @@ class Analysis(models.Model):
     @api.model
     def dashboard_options(self):
         self._authorize()
-        _, _, stores, _ = self._filters()
+        _, _, stores, tz = self._filters()
         cashiers = self._read_group([('attribution', '=', 'single')], ['cashier_user_id', 'cashier_identity'], [])
         return {'companies': [{'id': c.id, 'name': c.name} for c in self.env.companies],
                 'stores': [{'id': c.id, 'name': c.name, 'company_id': c.company_id.id} for c in stores],
                 'currencies': [{'id': c.id, 'name': c.name} for c in stores.currency_id],
                 'cashiers': list({u.id: {'id': u.id, 'name': label or u.display_name} for u, label in cashiers if u}.values()),
                 'selections': {k: self._fields[k]._description_selection(self.env) for k in ('attribution', 'classification', 'state')},
-                'today': str(fields.Date.context_today(self.with_context(tz=self.env.user.tz or 'UTC')))}
+                'today': str(fields.Date.context_today(self.with_context(tz=str(tz))))}
 
     @api.model
     def _metrics(self, values):
@@ -310,9 +313,9 @@ class Analysis(models.Model):
     def dashboard_action(self, filters=None, metric='captured', dimension=None):
         f, domain, stores, _ = self._filters(filters)
         if metric == 'issues':
-            return {'type': 'ir.actions.act_window', 'name': self.env._('Capture Issues'), 'res_model': 'pos.session',
-                    'view_mode': 'list,form', 'views': [(False, 'list'), (False, 'form')],
-                    'domain': self._issue_domain(f, domain, stores)}
+            action = self.env['ir.actions.actions']._for_xml_id(PREFIX + 'capture_health_action')
+            action.update(domain=self._issue_domain(f, domain, stores), context={})
+            return action
         allowed = {'captured': [], 'shortage': [('variance', '<', 0)], 'overage': [('variance', '>', 0)],
                    'pending': [('state', 'in', list(PENDING))], 'approved': [('state', '=', 'approved')],
                    'rejected': [('state', '=', 'rejected')], 'awaiting': [('state', '=', 'review')],
@@ -323,10 +326,10 @@ class Analysis(models.Model):
         group = {'store': 'config_id', 'cashier': 'cashier_key', 'reason': 'reason_label', 'status': 'state', 'trend': 'closing_at:month'}
         if dimension is not None and (not isinstance(dimension, str) or dimension not in group):
             raise ValidationError(self.env._('Unsupported report dimension.'))
-        return {'type': 'ir.actions.act_window', 'name': self.env._('Original Cash Variance Analysis'),
-                'res_model': self._name, 'view_mode': 'list,pivot,graph,form', 'domain': domain,
-                'views': [(False, v) for v in ('list', 'pivot', 'graph', 'form')],
-                'context': {'group_by': group[dimension]} if dimension else {}}
+        action = self.env['ir.actions.actions']._for_xml_id(PREFIX + 'analysis_action')
+        action.update(name=self.env._('Original Cash Variance Analysis'), domain=domain,
+                      context={'group_by': group[dimension]} if dimension else {})
+        return action
 
 
 class InvestigationReport(models.AbstractModel):

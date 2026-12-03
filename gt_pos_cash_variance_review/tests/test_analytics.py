@@ -75,11 +75,11 @@ class TestAnalytics(CashVarianceCase):
 
     def test_t175_t176_local_complete_day(self):
         self.manager.sudo().tz='Asia/Kolkata'
-        f, domain, _, _ = self.report._filters({'date_from':'2026-11-01','date_to':'2026-11-01'})
+        f, domain, _, _ = self.report.with_context(tz='Asia/Kolkata')._filters({'date_from':'2026-11-01','date_to':'2026-11-01'})
         self.assertEqual(domain[0][2],datetime(2026,10,31,18,30))
         self.assertEqual(domain[1][2],datetime(2026,11,1,18,30))
         self.manager.sudo().tz='America/New_York'
-        _, dst, _, _=self.report._filters({'date_from':'2026-03-08','date_to':'2026-03-08'})
+        _, dst, _, _=self.report.with_context(tz='America/New_York')._filters({'date_from':'2026-03-08','date_to':'2026-03-08'})
         self.assertEqual(dst[1][2]-dst[0][2],timedelta(hours=23))
         self.assertEqual(self.data(date_from='2001-01-01',date_to='2001-01-02')['currencies'],[])
 
