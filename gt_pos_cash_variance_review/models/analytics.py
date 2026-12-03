@@ -248,7 +248,7 @@ class Analysis(models.Model):
         counts = {k: sum(c[k] for c in currencies) for k in MEASURES if k not in MONEY}
         # Always segregate monetary groups, even when currency is not selected.
         result = {'filters': f, 'timezone': str(tz), 'currencies': currencies, 'counts': counts,
-                  'capture_coverage': None, 'stores': [], 'cashiers': [], 'reasons': [], 'statuses': [], 'trend': []}
+                  'capture_coverage': None, 'stores': [], 'store_chart': [], 'cashiers': [], 'reasons': [], 'statuses': [], 'trend': []}
         for key, groups in [('stores', ['currency_id', 'company_id', 'config_id']),
                             ('cashiers', ['currency_id', 'company_id', 'config_id', 'attribution', 'cashier_key', 'cashier_user_id', 'cashier_identity']),
                             ('reasons', ['currency_id', 'reason_code', 'reason_label']), ('statuses', ['currency_id', 'state'])]:
@@ -262,6 +262,16 @@ class Analysis(models.Model):
                 item['repeated'] = (metrics['shortage_sessions'] >= f['min_shortages'] and
                                     metrics['required'] >= f['min_required'] and metrics['shortage'] >= f['min_shortage_amount'])
                 result[key].append(item)
+        if currencies:
+            # Rank before LIMIT, in one currency. The 500-group table cap must
+            # never make the chart's top ten a sample of the store population.
+            groups = ['currency_id', 'company_id', 'config_id']
+            chart = self._read_group(domain + [('currency_id', '=', currencies[0]['id'])],
+                                     groups, aggregates, limit=10, order='shortage:sum DESC')
+            for currency, company, config, *values in chart:
+                result['store_chart'].append({'currency_id': {'id': currency.id, 'name': currency.name},
+                    'company_id': {'id': company.id, 'name': company.display_name},
+                    'config_id': {'id': config.id, 'name': config.display_name}, **self._metrics(values)})
         # Native date grouping applies the explicitly selected reporting timezone.
         trend = self.with_context(tz=str(tz))._read_group(domain, ['currency_id', 'closing_at:' + f['grouping']], aggregates)
         by_period = {(c.id, dt.date()): self._metrics(v) for c, dt, *v in trend}
