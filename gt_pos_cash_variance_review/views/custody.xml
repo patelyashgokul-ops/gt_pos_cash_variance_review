@@ -1,0 +1,30 @@
+<odoo>
+  <record id="custody_form" model="ir.ui.view">
+    <field name="name">cash.custody.form</field><field name="model">gt.pos.cash.custody</field>
+    <field name="arch" type="xml"><form create="0" edit="0" delete="0">
+      <header><button name="action_open_statement" type="object" string="Record Custody Statement" class="btn-primary" invisible="state == 'interrupted'" groups="gt_pos_cash_variance_review.group_cashier,gt_pos_cash_variance_review.group_supervisor,gt_pos_cash_variance_review.group_manager"/>
+        <field name="state" widget="statusbar" statusbar_visible="proposed,active,declared,witnessed,interrupted"/></header>
+      <sheet><div class="alert alert-info">Exclusive custody requires separate named accounts, opening acceptance before any order or cash movement, and independent opening/closing witnesses. Record any handover or uncertainty as an interruption. These are operational attestations; they do not establish employee liability or guarantee physical access control.</div>
+      <group><field name="session_id"/><field name="config_id"/><field name="company_id"/><field name="custodian_id"/><field name="cashier_label"/><field name="drawer_label"/></group>
+      <field name="event_ids"><list create="0" edit="0" delete="0"><field name="occurred_at"/><field name="operation"/><field name="actor_id"/><field name="notes"/><field name="attachment_id"/><field name="checksum" optional="hide"/></list></field>
+      </sheet></form></field>
+  </record>
+  <record id="custody_list" model="ir.ui.view"><field name="name">cash.custody.list</field><field name="model">gt.pos.cash.custody</field><field name="arch" type="xml"><list create="0" edit="0" delete="0"><field name="session_id"/><field name="config_id"/><field name="company_id"/><field name="custodian_id"/><field name="drawer_label"/><field name="state" widget="badge"/></list></field></record>
+  <record id="custody_action" model="ir.actions.act_window"><field name="name">Drawer Custody</field><field name="res_model">gt.pos.cash.custody</field><field name="view_mode">list,form</field></record>
+  <menuitem id="custody_menu" name="Drawer Custody" parent="variance_root" action="custody_action" sequence="25" groups="group_cashier,group_supervisor,group_manager,group_auditor"/>
+  <record id="custody_wizard_form" model="ir.ui.view"><field name="name">cash.custody.wizard</field><field name="model">gt.pos.cash.custody.wizard</field>
+    <field name="arch" type="xml"><form><group><field name="session_id"/><field name="custody_id" invisible="1"/><field name="operation"/>
+      <field name="custodian_id" invisible="operation != 'propose'" required="operation == 'propose'"/>
+      <field name="drawer_label" invisible="operation != 'propose'" required="operation == 'propose'"/>
+      <field name="notes"/><field name="filename" invisible="1"/><field name="document" filename="filename" invisible="operation not in ['propose','declare','witness']" required="operation in ['propose','declare','witness']"/>
+      <field name="acknowledged"/></group><footer><button name="action_execute" type="object" string="Sign Statement" class="btn-primary"/><button string="Cancel" special="cancel"/></footer></form></field>
+  </record>
+  <record id="custody_session_form" model="ir.ui.view"><field name="name">pos.session.custody</field><field name="model">pos.session</field><field name="inherit_id" ref="point_of_sale.view_pos_session_form"/>
+    <field name="arch" type="xml"><xpath expr="//sheet" position="inside"><group string="Drawer Custody" groups="gt_pos_cash_variance_review.group_cashier,gt_pos_cash_variance_review.group_supervisor,gt_pos_cash_variance_review.group_manager,gt_pos_cash_variance_review.group_auditor"><field name="variance_custody_ids" readonly="1"/>
+      <button name="action_open_custody" type="object" string="Drawer Custody" groups="gt_pos_cash_variance_review.group_cashier,gt_pos_cash_variance_review.group_supervisor,gt_pos_cash_variance_review.group_manager"/>
+    </group></xpath></field>
+  </record>
+  <record id="custody_config_form" model="ir.ui.view"><field name="name">pos.config.custody</field><field name="model">pos.config</field><field name="inherit_id" ref="variance_config_form"/>
+    <field name="arch" type="xml"><xpath expr="//field[@name='variance_enabled']" position="after"><field name="variance_custody_enabled" invisible="not variance_enabled"/></xpath></field>
+  </record>
+</odoo>

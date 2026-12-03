@@ -567,7 +567,7 @@ class Session(models.Model):
                 if (review.attribution == 'single' and review.cashier_user_id in users
                         and review.cashier_user_id.has_group(PREFIX+'group_cashier')):
                     owners = review.cashier_user_id | owners
-                operators = data['source'].get('operators', [])
+                operators = data['source'].get('operators', []) + data['source'].get('participant_users', [])
                 candidates = users.filtered(lambda u: u.has_group(PREFIX+'group_manager') and u.id not in operators and u != owners[:1])
                 review._persist({'owner_id':owners[:1].id, 'reviewer_id':candidates[:1].id})
                 if owners:
