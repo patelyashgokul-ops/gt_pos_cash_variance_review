@@ -464,10 +464,13 @@ class TestWorkflow(CashVarianceCase):
         self.review.with_user(self.manager).action_assign(self.investigator.id,self.investigator.id)
         self.manager.sudo().active=False
         self.other_manager.sudo().active=False
+        self.config.sudo().write({'variance_user_ids':[Command.set([self.investigator.id,self.cashier.id,self.auditor.id])]})
+        candidates=self.config.sudo().variance_user_ids.filtered(lambda u:u.active and u.has_group(PREFIX+'group_manager'))
+        self.assertEqual(candidates,self.investigator)
         self.submit()
         with self.assertRaises(AccessError): self.decide(user=self.investigator)
-        self.assertEqual(self.review.state,'review')
-        self.assertFalse(self.review.approved_at)
+        self.assertEqual(self.case.state,'review')
+        self.assertFalse(self.case.approved_at)
 
     def test_custody_requires_evidence_and_notes(self):
         self.request()
