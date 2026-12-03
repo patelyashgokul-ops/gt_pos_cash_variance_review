@@ -15,3 +15,40 @@ class TestFoundation(TransactionCase):
         for model in ['gt.pos.cash.variance','gt.pos.cash.variance.snapshot']:
             with self.assertRaises(AccessError):
                 self.env[model].create({})
+
+    def test_disabled_default(self):
+        config = self.env['pos.config'].create({'name': 'Variance default fixture'})
+        self.assertFalse(config.variance_enabled)
+        self.assertEqual(config.variance_tolerance, 0)
+
+    def test_configuration_security(self):
+        from odoo import Command
+        from odoo.exceptions import ValidationError
+        manager = self.env['res.users'].create({
+            'name': 'Variance config administrator', 'login': 'cvr_config_test',
+            'group_ids': [Command.set([
+                self.env.ref('point_of_sale.group_pos_manager').id,
+                self.env.ref('gt_pos_cash_variance_review.group_config').id])],
+        })
+        config = self.env['pos.config'].create({'name': 'Variance security fixture'})
+        config.with_user(manager).write({'variance_enabled': True, 'variance_tolerance': 5})
+        self.assertTrue(config.variance_enabled)
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            config.with_user(manager).write({'variance_tolerance': -1})
+        with self.assertRaises(AccessError):
+            config.with_user(self.env.ref('base.user_admin')).write({'variance_tolerance': 2})
+
+    def test_snapshot_mutation_guards(self):
+        snapshot = self.env['gt.pos.cash.variance.snapshot']
+        with self.assertRaises(AccessError):
+            snapshot.write({'actual': 1})
+        with self.assertRaises(AccessError):
+            snapshot.unlink()
+        with self.assertRaises(AccessError):
+            snapshot.copy()
+
+    def test_state_and_financial_guards(self):
+        review = self.env['gt.pos.cash.variance']
+        for values in [{'state': 'approved'}, {'actual': 10}, {'session_id': 1}]:
+            with self.assertRaises(AccessError):
+                review.write(values)
