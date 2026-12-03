@@ -74,8 +74,8 @@ class Review(models.Model):
     _session_unique = models.Constraint('unique(session_id)', 'Only one review per session.')
     name = fields.Char(required=True, readonly=True, copy=False)
     session_id = fields.Many2one('pos.session', required=True, ondelete='restrict', check_company=True)
-    config_id = fields.Many2one('pos.config', related='session_id.config_id', store=True)
-    company_id = fields.Many2one('res.company', related='config_id.company_id', store=True)
+    config_id = fields.Many2one('pos.config', required=True, readonly=True, ondelete='restrict', check_company=True)
+    company_id = fields.Many2one('res.company', required=True, readonly=True, ondelete='restrict')
     currency_id = fields.Many2one('res.currency', required=True, readonly=True, ondelete='restrict')
     closing_at = fields.Datetime(readonly=True)
     responsible_user_id = fields.Many2one('res.users', readonly=True)
@@ -247,7 +247,7 @@ class Review(models.Model):
             if not review:
                 review = super(Review, service).create(dict(
                     name=self.env.ref(PREFIX + 'sequence_review').sudo().next_by_id(),
-                    session_id=session.id, currency_id=session.currency_id.id,
+                    session_id=session.id, config_id=session.config_id.id, company_id=session.company_id.id, currency_id=session.currency_id.id,
                     closing_at=fields.Datetime.now(), attribution=data['attribution'],
                     **{k: calculation[k] for k in ('state', 'classification', 'direction')}))
             snapshots = self.env['gt.pos.cash.variance.snapshot'].sudo()
@@ -261,9 +261,11 @@ class Review(models.Model):
                 **{k: calculation[k] for k in ('state', 'classification', 'direction')}))
         return dict(supported=True, review=review, snapshot=snapshot, created=True)
 
-    @api.constrains('snapshot_id', 'reason_id', 'reviewer_id', 'responsible_user_id', 'cashier_user_id')
+    @api.constrains('session_id', 'config_id', 'company_id', 'currency_id', 'snapshot_id', 'reason_id', 'reviewer_id', 'responsible_user_id', 'cashier_user_id')
     def _check_relations(self):
         for rec in self:
+            if rec.session_id.config_id != rec.config_id or rec.config_id.company_id != rec.company_id or rec.session_id.currency_id != rec.currency_id:
+                raise ValidationError('Review source, store, company and currency must agree.')
             if rec.snapshot_id and rec.snapshot_id.review_id != rec:
                 raise ValidationError('Current snapshot must belong to this review.')
             for user in rec.reviewer_id | rec.responsible_user_id | rec.cashier_user_id:
@@ -317,3 +319,13 @@ class Snapshot(models.Model):
                     or rec.review_id.currency_id != rec.currency_id or rec.session_id.currency_id != rec.currency_id
                     or rec.revision < 1 or not rec.count_available):
                 raise ValidationError('Snapshot requires consistent source, currency, company and an explicit count.')
+
+
+class PosSession(models.Model):
+    _inherit = 'pos.session'
+
+    def write(self, vals):
+        if set(vals) & {'config_id', 'currency_id'}:
+            if self.env['gt.pos.cash.variance'].sudo().search_count([('session_id', 'in', self.ids)]):
+                raise ValidationError('A captured session cannot be reassigned to another store or currency.')
+        return super().write(vals)

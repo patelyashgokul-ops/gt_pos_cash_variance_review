@@ -132,7 +132,7 @@ class TestEngine(CommonPosTest):
             self.assertIn(expected, definitions)
         from psycopg2 import IntegrityError
         with self.assertRaises(IntegrityError), self.cr.savepoint():
-            self.env.cr.execute("INSERT INTO gt_pos_cash_variance (name, session_id, currency_id) VALUES ('Duplicate', %s, %s)", [self.session.id, self.session.currency_id.id])
+            self.env.cr.execute("INSERT INTO gt_pos_cash_variance (name, session_id, currency_id, config_id, company_id) VALUES ('Duplicate', %s, %s, %s, %s)", [self.session.id, self.session.currency_id.id, self.config.id, self.env.company.id])
 
     def test_t20_equivalent_snapshot(self):
         review, snap = self.sale_capture()
@@ -195,6 +195,8 @@ class TestEngine(CommonPosTest):
             review.sudo().write({'state': 'approved'})
         with self.assertRaises(AccessError):
             review.sudo().write({'session_id': self.session.id})
+        with self.assertRaises(ValidationError):
+            self.session.sudo().write({'config_id': self.pos_config_eur.id})
 
     def test_t27_financial_guard(self):
         review, snap = self.sale_capture()
