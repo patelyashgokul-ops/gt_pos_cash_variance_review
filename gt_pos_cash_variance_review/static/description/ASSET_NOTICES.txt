@@ -1,0 +1,5 @@
+Copyright (c) 2026 Golok Technology.
+Icon: original code-drawn geometric artwork; OPL-1 with this module.
+Screenshots: actual local Odoo Community application with synthetic development records; no fabricated UI.
+Odoo is a trademark of Odoo S.A.; native UI appears to demonstrate integration. No endorsement implied.
+No third-party artwork, font files, trackers or CDN assets are distributed.
