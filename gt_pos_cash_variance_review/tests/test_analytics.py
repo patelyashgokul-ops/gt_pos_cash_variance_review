@@ -278,3 +278,24 @@ class TestAnalytics(CashVarianceCase):
             self.env['pos.session'].with_context(default_variance_source='{}').create({'config_id':self.config.id})
         with self.assertRaises(AccessError):
             self.env['pos.config'].with_user(self.cashier).with_context(default_variance_enabled=True).create({'name':'Forged activation'})
+
+    def test_finalized_closing_snapshot_beats_preliminary_capture(self):
+        """A private Phase 1 preview is history, not the final native count."""
+        self.config.open_ui()
+        self.session=self.config.current_session_id
+        self.session.set_opening_control(0,'')
+        self.order(1000,user=self.supervisor)
+        preliminary=self.capture(950)
+        self.assertFalse(preliminary['review'].finalized)
+        self.assertFalse(self.report.search([('session_id','=',self.session.id)]))
+        self.assertTrue(self.session.close_session_from_ui({str(self.cash_payment_method.id):975})['status'])
+        case=self.engine.search([('session_id','=',self.session.id)])
+        self.assertEqual(len(case.snapshot_ids),2)
+        self.assertEqual(case.snapshot_id.variance,-25)
+        row=self.report.search([('review_id','=',case.id)])
+        values=self.env['report.gt_pos_cash_variance_review.investigation_summary'].with_user(self.manager)._get_report_values([case.id])
+        import logging
+        logging.getLogger(__name__).info('Closing source: preliminary=%s; finalized=%s; analytics=%s; printable=%s',
+            preliminary['snapshot'].variance,case.snapshot_id.variance,row.variance,values['originals'][case.id].variance)
+        self.assertEqual(row.variance,-25)
+        self.assertEqual(values['originals'][case.id],case.snapshot_id)
