@@ -32,6 +32,10 @@ class Session(models.Model):
     def write(self, vals):
         if PROTECTED.intersection(vals):
             raise AccessError('Capture metadata cannot be edited.')
+        if {'config_id', 'currency_id'}.intersection(vals):
+            self.check_access('write')
+            if any(session.sudo().variance_source for session in self):
+                raise UserError('Sessions with preserved cash evidence cannot be reassigned.')
         return super().write(vals)
 
     def _variance_write(self, vals):
@@ -44,8 +48,6 @@ class Session(models.Model):
             raise AccessError('Active company access is required.')
         if manager:
             self.env['gt.pos.cash.variance']._authorize_capture(self)
-        elif not self.env.user.has_group('point_of_sale.group_pos_user'):
-            raise AccessError('Native POS access is required.')
 
     def _variance_finalize(self, data):
         result = self.env['gt.pos.cash.variance'].sudo()._capture(self.sudo(), _data=data)
@@ -66,6 +68,11 @@ class Session(models.Model):
         # Serialize capture and native accounting in the same request transaction.
         # A native exception propagates and rolls back everything with that request.
         self.env.cr.execute('SELECT id FROM pos_session WHERE id = %s FOR UPDATE', [self.id])
+        self.env.cr.execute('SELECT id FROM pos_config WHERE id = %s FOR UPDATE', [self.config_id.id])
+        self.env.cr.execute('SELECT id FROM pos_order WHERE session_id = %s ORDER BY id FOR UPDATE', [self.id])
+        self.env.cr.execute('SELECT id FROM pos_payment WHERE session_id = %s ORDER BY id FOR UPDATE', [self.id])
+        if self.bank_statement_id:
+            self.env.cr.execute('SELECT id FROM account_bank_statement WHERE id = %s FOR UPDATE', [self.bank_statement_id.id])
         self.invalidate_recordset()
         if self.state == 'closed':
             return super().close_session_from_ui(counts)
@@ -83,6 +90,7 @@ class Session(models.Model):
         except (ConcurrencyError, OperationalError):
             raise
         except Exception:
+            data = None
             _logger.exception('Cash variance source capture failed for POS session %s', self.id)
         result = super().close_session_from_ui(counts)
         if not result.get('status') or self.state != 'closed':
@@ -107,7 +115,9 @@ class Session(models.Model):
         if self.state != 'closed' or not self.sudo().variance_source:
             raise UserError('Original pre-accounting evidence is unavailable. Financial reconstruction is refused.')
         data = json.loads(self.sudo().variance_source)
-        if data['source']['session'] != self.id or not data['supported']:
+        source = data['source']
+        if (source['session'] != self.id or source['config'] != self.config_id.id or
+                source['company'] != self.company_id.id or source['currency'] != self.currency_id.id or not data['supported']):
             raise UserError('Source evidence is incomplete.')
         # Eligibility is the protected capture receipt, never current feature settings
         # or an arbitrary historical closed session selected by the caller.

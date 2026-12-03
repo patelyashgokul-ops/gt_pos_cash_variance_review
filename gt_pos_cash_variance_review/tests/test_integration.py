@@ -255,6 +255,11 @@ class TestIntegration(CashVarianceCase):
             self.session.sudo().write({'variance_source': json.dumps({'actual': 0})})
 
     def test_t75_capture_private_boundary(self):
+        from odoo.orm.models import get_public_method
+        for model, name in ((self.engine, '_capture'), (self.engine, '_source_data'),
+                            (self.session, '_variance_finalize'), (self.session, '_variance_write')):
+            with self.assertRaises(AccessError):
+                get_public_method(model, name)
         user = self.scoped_user('cashier', 'unauthorized')
         with self.assertRaises(AccessError):
             self.engine.with_user(user)._capture(self.session.with_user(user), {})
