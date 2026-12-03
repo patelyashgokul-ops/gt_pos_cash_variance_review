@@ -280,7 +280,8 @@ class Review(models.Model):
         data = _data if _data is not None else self._source_data(session, payment_method_closing)
         if not data['supported']:
             return data
-        service = self.sudo()
+        # Caller defaults must never supply case ownership or historical metadata.
+        service = self.sudo().with_context({})
         review = service.search([('session_id', '=', session.id)], limit=1)
         if review:
             self.env.cr.execute('SELECT id FROM gt_pos_cash_variance WHERE id = %s FOR UPDATE', [review.id])
@@ -308,7 +309,7 @@ class Review(models.Model):
                     session_id=session.id, config_id=session.config_id.id, company_id=session.company_id.id, currency_id=session.currency_id.id,
                     closing_at=fields.Datetime.now(), **attribution_values,
                     **{k: calculation[k] for k in ('state', 'classification', 'direction')}))
-            snapshots = self.env['gt.pos.cash.variance.snapshot'].sudo()
+            snapshots = self.env['gt.pos.cash.variance.snapshot'].sudo().with_context({})
             snapshot = super(Snapshot, snapshots).create(dict(financial, **attribution_values,
                 review_id=review.id, revision=max(review.snapshot_ids.mapped('revision'), default=0) + 1,
                 session_id=session.id, company_id=session.company_id.id, currency_id=session.currency_id.id,

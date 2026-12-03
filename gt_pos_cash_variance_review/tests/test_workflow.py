@@ -481,6 +481,36 @@ class TestWorkflow(CashVarianceCase):
     def test_evidence_generic_upload_blocked(self):
         with self.assertRaises(AccessError):
             self.env['ir.attachment'].sudo().create({'name':'Bypass','res_model':ROOT,'res_id':self.review.id,'datas':base64.b64encode(b'forged')})
+        with self.assertRaises(AccessError):
+            self.env['ir.attachment'].sudo().with_context(default_res_model=ROOT,default_res_id=self.review.id).create({'name':'Context bypass','raw':b'forged'})
+
+    def test_context_defaults_cannot_complete_recount(self):
+        self.submit()
+        r=self.review.with_user(self.manager).with_context(default_outcome='verified',default_count_available=True,
+            default_observed_cash=975,default_submission_id=self.review.submission_id.id,default_counted_by_id=self.manager.id,
+            default_submitted_at='2000-01-01 00:00:00')
+        r.action_decide('recount','Please verify original closing cash.',r.submission_id.id,r.snapshot_id.id,r.workflow_version,
+            self.investigator.id,'Confirm continuous custody and recount the original sealed bag.')
+        count=self.review.recount_ids[:1]
+        self.assertFalse(count.outcome)
+        self.assertFalse(count.count_available)
+        self.assertFalse(count.submission_id)
+        self.assertFalse(count.counted_by_id)
+        self.assertFalse(count.submitted_at)
+
+    def test_capture_context_cannot_assign_unrelated_owner(self):
+        outsider=self.scoped_user('supervisor','unrelated_context_owner',stores=False)
+        self.config.open_ui()
+        session=self.config.current_session_id
+        session.set_opening_control(100,'Context default ownership test')
+        result=session.with_context(default_owner_id=outsider.id,default_reviewer_id=outsider.id,
+            default_state='approved',default_approved_by_id=outsider.id).close_session_from_ui({str(self.cash_payment_method.id):90})
+        self.assertTrue(result['status'])
+        review=self.engine.search([('session_id','=',session.id)])
+        self.assertEqual(review.state,'explanation')
+        self.assertNotEqual(review.owner_id,outsider)
+        self.assertNotEqual(review.reviewer_id,outsider)
+        self.assertFalse(review.approved_by_id)
 
     def test_reviewer_assignment_enforced(self):
         self.submit()

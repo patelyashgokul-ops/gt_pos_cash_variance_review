@@ -47,7 +47,7 @@ class Historical(models.AbstractModel):
 
     @api.model
     def _append(self, vals):
-        return super(Historical, self.sudo()).create(vals)
+        return super(Historical, self.sudo().with_context({})).create(vals)
 
 
 class Submission(models.Model):
@@ -242,7 +242,7 @@ class Review(models.Model):
         target = self.reviewer_id if self.state == 'review' else self.recount_ids[:1].investigator_id if self.state == 'recount' else self.owner_id if self.state == 'explanation' else False
         if target:
             self._eligible(target, reviewer=self.state == 'review')
-            self.env['mail.activity'].sudo().with_context(mail_activity_quick_update=True).create(dict(res_model_id=self.env['ir.model']._get_id(ROOT),
+            self.env['mail.activity'].sudo().with_context({}, mail_activity_quick_update=True).create(dict(res_model_id=self.env['ir.model']._get_id(ROOT),
                 res_id=self.id, activity_type_id=activity_type.id, user_id=target.id,
                 summary=dict(review='Cash investigation review required', recount='Cash recount requested', explanation='Cash explanation required')[self.state],
                 date_deadline=fields.Date.context_today(self)))
@@ -277,8 +277,9 @@ class Review(models.Model):
             raise ValidationError('Invalid document encoding.') from error
         if not raw or len(raw) > 20 * 1024 * 1024:
             raise ValidationError('Evidence must contain data and be at most 20 MB.')
-        attachment = super(Attachment, self.env['ir.attachment'].sudo().with_context(image_no_postprocess=True)).create(dict(name=name.strip(),
-            raw=raw, res_model=ROOT, res_id=self.id, company_id=self.company_id.id, public=False, access_token=False))
+        attachment = super(Attachment, self.env['ir.attachment'].sudo().with_context({}, image_no_postprocess=True)).create(dict(name=name.strip(),
+            raw=raw, res_model=ROOT, res_id=self.id, company_id=self.company_id.id, public=False, access_token=False,
+            type='binary', url=False, res_field=False))
         evidence = self.env[ROOT + '.evidence']._append(dict(review_id=self.id, company_id=self.company_id.id,
             name=name.strip(), description=description, attachment_id=attachment.id,
             uploaded_by_id=self.env.uid, uploaded_at=fields.Datetime.now(), checksum=hashlib.sha256(raw).hexdigest()))
@@ -467,7 +468,7 @@ class Attachment(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
-        if any(vals.get('res_model') in PROTECTED_MODELS for vals in vals_list):
+        if any(vals.get('res_model', self.env.context.get('default_res_model')) in PROTECTED_MODELS for vals in vals_list):
             raise AccessError('Use the controlled evidence upload action.')
         return super().create(vals_list)
 
@@ -535,7 +536,7 @@ class Session(models.Model):
             users = self.config_id.sudo().variance_user_ids.filtered(lambda u: u.active and
                 self.company_id in u.company_ids and any(u.has_group(PREFIX+'group_'+r) for r in ('manager','supervisor'))).sorted('id')
             if users:
-                self.env['mail.activity'].sudo().with_context(mail_activity_quick_update=True).create(dict(
+                self.env['mail.activity'].sudo().with_context({}, mail_activity_quick_update=True).create(dict(
                     res_model_id=self.env['ir.model']._get_id('pos.session'),res_id=self.id,
                     activity_type_id=kind.id,user_id=users[0].id,summary='Cash capture issue requires investigation',date_deadline=fields.Date.context_today(self)))
 
