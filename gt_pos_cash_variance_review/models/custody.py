@@ -121,7 +121,7 @@ class Custody(models.Model):
             'orders':[(o.id,o.state,o.user_id.id,o.employee_id.id if 'employee_id' in o._fields else False,
                        o.amount_total,o.amount_return) for o in orders],
             'payments':[(p.id,p.pos_order_id.id,p.payment_method_id.id,p.amount) for p in orders.payment_ids.sorted('id')],
-            'lines':[(l.id,l.amount,l.foreign_currency_id.id,sorted(l.move_id.line_ids.account_id.ids))
+            'lines':[(l.id,l.amount,l.foreign_currency_id.id,sorted(l.move_id.line_ids.account_id.ids),l.create_uid.id,l.write_uid.id)
                      for l in session.sudo().bank_statement_line_ids.sorted('id')],
             'employees':sorted(session.sudo().logged_employee_ids.ids) if 'logged_employee_ids' in session._fields else []}
         return self._digest(value)
@@ -254,6 +254,16 @@ class Review(models.Model):
 
     def _attribution_data(self, session, orders):
         result=super()._attribution_data(session,orders)
+        cash=session.payment_method_ids.filtered(lambda p:p.type=='cash')
+        movement_users=set()
+        if len(cash)==1:
+            journal=cash.sudo().journal_id
+            for line in session.sudo().bank_statement_line_ids:
+                counterpart=line.move_id.line_ids.account_id-journal.default_account_id
+                if counterpart==journal.suspense_account_id:
+                    movement_users.update([line.create_uid.id,line.write_uid.id])
+        result['operators']=sorted(set(result['operators']) | movement_users)
+        if len(result['operators'])>1:result['attribution']='shared'
         record=self.env[ROOT].sudo().search([('session_id','=',session.id)],limit=1)
         if not record:return result
         events=record.event_ids.sorted('id')
@@ -261,7 +271,8 @@ class Review(models.Model):
             'cashier_label':record.cashier_label,'state':record.state,
             'events':[{'id':e.id,'operation':e.operation,'actor':e.actor_id.id,'at':str(e.occurred_at),
                        'checksum':e.checksum or False,'notes':e.notes} for e in events],
-            'verified':False,'basis':'Authenticated two-party contemporaneous custody statements; no hardware guarantee'}
+            'verified':False,'movement_users':sorted(movement_users),
+            'basis':'Authenticated two-party contemporaneous custody statements; no hardware guarantee'}
         result['custody']=source
         if record.config_id!=session.config_id or record.company_id!=session.company_id:
             return result
@@ -275,15 +286,7 @@ class Review(models.Model):
                 or events[1].actor_id!=user or events[2].actor_id!=user
                 or events[0].actor_id==user or events[3].actor_id==user):return result
         if result['operators'] and result['operators']!=[user.id]:return result
-        cash=session.payment_method_ids.filtered(lambda p:p.type=='cash')
         if len(cash)!=1:return result
-        journal=cash.sudo().journal_id
-        movement_users=set()
-        for line in session.sudo().bank_statement_line_ids:
-            counterpart=line.move_id.line_ids.account_id-journal.default_account_id
-            if counterpart==journal.suspense_account_id:
-                movement_users.update([line.create_uid.id,line.write_uid.id])
-        source['movement_users']=sorted(movement_users)
         if movement_users-{user.id}:
             result['attribution']='shared'
             return result
@@ -303,7 +306,7 @@ class Review(models.Model):
         if data.get('supported') and data['source'].get('custody'):
             custody=data['source']['custody']
             data['source']['participant_users']=sorted(set(data['source'].get('participant_users',[])+
-                [custody['custodian']]+[e['actor'] for e in custody['events']]))
+                [custody['custodian']]+custody.get('movement_users',[])+[e['actor'] for e in custody['events']]))
         return data
 
     def _financial_integrity(self):
