@@ -77,6 +77,9 @@ export class CashVarianceDashboard extends Component {
             if (f[key]) { labels.push(this.state.options[options].find(x => x.id === f[key])?.name || String(f[key])); }
         }
         for (const key of ["attribution", "classification", "state"]) { if (f[key]) { labels.push(this.label(key, f[key])); } }
+        if (f.min_shortages || f.min_required || f.min_shortage_amount) {
+            labels.push(_t("Recurring tables: shortage count ≥ %s, outside tolerance ≥ %s, shortage amount ≥ %s", f.min_shortages, f.min_required, f.min_shortage_amount));
+        }
         return labels.join(" · ");
     }
     get filterSpecs() { return [["company_id", _t("Company"), "companies"], ["config_id", _t("Store / Register"), "stores"], ["cashier_user_id", _t("Verified cashier"), "cashiers"], ["currency_id", _t("Currency"), "currencies"]]; }

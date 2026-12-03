@@ -15,9 +15,9 @@
     <record id="capture_health_action" model="ir.actions.act_window"><field name="name">Capture Health</field><field name="res_model">pos.session</field><field name="view_mode">list,form</field><field name="domain">[('variance_capture_status','in',['issue','complete'])]</field></record>
     <record id="capture_health_list" model="ir.ui.view"><field name="name">pos.session.capture.health.list</field><field name="model">pos.session</field><field name="arch" type="xml"><list create="0" edit="0" delete="0"><field name="name"/><field name="config_id"/><field name="company_id"/><field name="stop_at"/><field name="variance_capture_status"/><field name="variance_capture_issue"/><field name="variance_recovery_at"/><button name="action_retry_variance_capture" string="Recover Original Capture" type="object" groups="gt_pos_cash_variance_review.group_manager" invisible="variance_capture_status != 'issue'"/></list></field></record>
     <record id="capture_health_action" model="ir.actions.act_window"><field name="view_id" ref="capture_health_list"/></record>
-    <menuitem id="variance_root" name="Cash Variance Review"/>
+    <menuitem id="variance_root" name="Cash Variance Review" parent="point_of_sale.menu_point_root" groups="group_cashier,group_supervisor,group_manager,group_auditor,group_config"/>
     <menuitem id="variance_dashboard" name="Dashboard" parent="variance_root" sequence="1" action="dashboard_action" groups="group_supervisor,group_manager,group_auditor"/>
-    <menuitem id="variance_reviews" name="Investigations" sequence="10"/>
+    <menuitem id="variance_reviews" name="Investigations" parent="variance_root" action="review_action" sequence="10"/>
     <menuitem id="variance_capture_health" name="Capture Issues" parent="variance_root" sequence="20" action="capture_health_action" groups="group_supervisor,group_manager,group_auditor"/>
     <menuitem id="variance_reports" name="Reports" parent="variance_root" sequence="30" groups="group_supervisor,group_manager,group_auditor"/>
     <menuitem id="variance_report_all" name="Cash Variance Analysis" parent="variance_reports" action="analysis_action"/>
@@ -26,5 +26,15 @@
     <menuitem id="variance_report_reason" name="Reason Analysis" parent="variance_reports" action="reason_analysis_action"/>
     <menuitem id="variance_report_state" name="Investigation Status Analysis" parent="variance_reports" action="status_analysis_action"/>
     <menuitem id="variance_configuration" name="Configuration" parent="variance_root" sequence="40" groups="group_config"/>
-    <menuitem id="variance_reasons" parent="variance_configuration"/>
+    <menuitem id="variance_reasons" name="Reasons" parent="variance_configuration" action="reason_action" groups="group_config"/>
+    <menuitem id="variance_audit_entry" name="Cash Variance Audit" action="dashboard_action" groups="group_auditor"/>
+    <menuitem id="audit_dashboard" name="Dashboard" parent="variance_audit_entry" action="dashboard_action" sequence="1" groups="group_auditor"/>
+    <menuitem id="audit_investigations" name="Investigations" parent="variance_audit_entry" action="review_action" sequence="10" groups="group_auditor"/>
+    <menuitem id="audit_capture_health" name="Capture Health" parent="variance_audit_entry" action="capture_health_action" sequence="20" groups="group_auditor"/>
+    <menuitem id="audit_reports" name="Reports" parent="variance_audit_entry" sequence="30" groups="group_auditor"/>
+    <menuitem id="audit_report_all" name="Cash Variance Analysis" parent="audit_reports" action="analysis_action" groups="group_auditor"/>
+    <menuitem id="audit_report_store" name="Store Variance Analysis" parent="audit_reports" action="store_analysis_action" groups="group_auditor"/>
+    <menuitem id="audit_report_cashier" name="Cashier Variance Analysis" parent="audit_reports" action="cashier_analysis_action" groups="group_auditor"/>
+    <menuitem id="audit_report_reason" name="Reason Analysis" parent="audit_reports" action="reason_analysis_action" groups="group_auditor"/>
+    <menuitem id="audit_report_state" name="Investigation Status Analysis" parent="audit_reports" action="status_analysis_action" groups="group_auditor"/>
 </odoo>
