@@ -66,7 +66,7 @@ class Submission(models.Model):
     explanation = fields.Text(required=True)
     author_id = fields.Many2one('res.users', required=True, ondelete='restrict')
     submitted_at = fields.Datetime(required=True)
-    evidence_ids = fields.Many2many(ROOT + '.evidence', string='Supporting evidence')
+    evidence_ids = fields.Many2many(ROOT + '.evidence', 'gt_cvr_submission_evidence_rel', 'submission_id', 'evidence_id', string='Supporting evidence')
     recount_id = fields.Many2one(ROOT + '.recount', ondelete='restrict')
     fingerprint = fields.Char(required=True)
 
@@ -153,6 +153,7 @@ class Decision(models.Model):
 
 
 class Review(models.Model):
+    _name = ROOT
     # Preserve Phase 1/2 database state codes and their established display labels.
     _inherit = [ROOT, 'mail.activity.mixin']
     owner_id = fields.Many2one('res.users', readonly=True, ondelete='restrict', string='Investigation owner')
@@ -268,6 +269,7 @@ class Review(models.Model):
         return evidence.id
 
     def _validate_evidence(self, evidence_ids, required=False):
+        evidence_ids = sorted(set(evidence_ids))
         evidence = self.env[ROOT + '.evidence'].browse(evidence_ids).exists()
         evidence.check_access('read')
         if set(evidence.ids) != set(evidence_ids) or any(e.review_id != self or e.company_id != self.company_id for e in evidence):
@@ -317,7 +319,8 @@ class Review(models.Model):
         self._investigator()
         if self.state != 'explanation':
             raise UserError('An explanation is not currently requested.')
-        self._submit(reason_id, explanation, evidence_ids or [])
+        latest_recount = self.recount_ids[:1]
+        self._submit(reason_id, explanation, evidence_ids or [], latest_recount if latest_recount and latest_recount.submission_id else None)
         self._move('review', 'explanation_submitted')
         return True
 
@@ -353,6 +356,16 @@ class Review(models.Model):
             self._validate_evidence(sub.evidence_ids.ids, sub.evidence_required)
             if recount and (not recount.submission_id or sub.recount_id != recount):
                 raise ValidationError('The latest recount response must be reviewed.')
+            if recount:
+                self._validate_evidence(recount.submission_id.evidence_ids.ids,
+                    recount.outcome != 'unavailable' or recount.submission_id.evidence_required)
+            values = dict(review_id=self.id, company_id=self.company_id.id, revision=sub.revision,
+                snapshot_id=sub.snapshot_id.id, reason_id=sub.reason_id.id, reason_code=sub.reason_code,
+                reason_label=sub.reason_label, evidence_required=sub.evidence_required,
+                explanation=sub.explanation, author_id=sub.author_id.id, submitted_at=sub.submitted_at,
+                evidence_ids=[(6, 0, sorted(sub.evidence_ids.ids))], recount_id=sub.recount_id.id)
+            if hashlib.sha256(json.dumps(values, sort_keys=True, default=str).encode()).hexdigest() != sub.fingerprint:
+                raise ValidationError('Submission integrity check failed.')
         if decision == 'recount':
             if recount and not recount.submission_id:
                 raise UserError('An active recount request already exists.')
@@ -405,7 +418,8 @@ class Review(models.Model):
         return {'type': 'ir.actions.act_window', 'name': 'Cash Investigation', 'res_model': ROOT + '.wizard',
             'view_mode': 'form', 'target': 'new', 'context': dict(default_review_id=self.id,
             default_submission_id=self.submission_id.id, default_snapshot_id=self.snapshot_id.id,
-            default_version=self.workflow_version, default_currency_id=self.currency_id.id)}
+            default_version=self.workflow_version, default_currency_id=self.currency_id.id,
+            default_operation=self.env.context.get('default_operation'))}
 
     def _capture_locked(self, session, payment_method_closing=None, _data=None):
         result = super()._capture_locked(session, payment_method_closing, _data)
@@ -488,7 +502,7 @@ class Wizard(models.TransientModel):
     reason_id = fields.Many2one(ROOT + '.reason')
     notes = fields.Text(string='Explanation / review notes')
     instructions = fields.Text()
-    evidence_ids = fields.Many2many(ROOT + '.evidence')
+    evidence_ids = fields.Many2many(ROOT + '.evidence', 'gt_cvr_wizard_evidence_rel', 'wizard_id', 'evidence_id')
     filename = fields.Char()
     document = fields.Binary(attachment=False)
     outcome = fields.Selection([('verified', 'Original cash: custody verified'), ('documentation', 'Count documentation review'), ('uncertain', 'Later count: custody unverified'), ('unavailable', 'Recount unavailable')])

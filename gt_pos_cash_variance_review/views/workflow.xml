@@ -4,7 +4,7 @@
     <field name="model">gt.pos.cash.variance</field>
     <field name="arch" type="xml">
       <form create="0" edit="0" delete="0">
-<header><button name="action_open_workflow" type="object" string="Investigation Action" class="oe_highlight" invisible="state in ['none','approved']" groups="gt_pos_cash_variance_review.group_cashier,gt_pos_cash_variance_review.group_supervisor,gt_pos_cash_variance_review.group_manager"/><field name="state" widget="statusbar" statusbar_visible="none,explanation,review,recount,approved,rejected"/></header>
+<header><field name="state" widget="statusbar" statusbar_visible="none,explanation,review,recount,approved,rejected"/><button name="action_open_workflow" type="object" string="Assign" context="{'default_operation': 'assign'}" invisible="state not in ['explanation', 'review']" groups="gt_pos_cash_variance_review.group_supervisor,gt_pos_cash_variance_review.group_manager"/><button name="action_open_workflow" type="object" string="Prepare Evidence" context="{'default_operation': 'upload'}" invisible="state not in ['explanation', 'recount']" groups="gt_pos_cash_variance_review.group_cashier,gt_pos_cash_variance_review.group_supervisor,gt_pos_cash_variance_review.group_manager"/><button name="action_open_workflow" type="object" string="Submit Explanation" context="{'default_operation': 'submit'}" invisible="state not in ['explanation']" groups="gt_pos_cash_variance_review.group_cashier,gt_pos_cash_variance_review.group_supervisor,gt_pos_cash_variance_review.group_manager"/><button name="action_open_workflow" type="object" string="Approve" context="{'default_operation': 'approve'}" invisible="state not in ['review']" groups="gt_pos_cash_variance_review.group_manager"/><button name="action_open_workflow" type="object" string="Reject" context="{'default_operation': 'reject'}" invisible="state not in ['review']" groups="gt_pos_cash_variance_review.group_manager"/><button name="action_open_workflow" type="object" string="Return for Explanation" context="{'default_operation': 'return'}" invisible="state not in ['review']" groups="gt_pos_cash_variance_review.group_manager"/><button name="action_open_workflow" type="object" string="Request Recount" context="{'default_operation': 'recount'}" invisible="state not in ['review']" groups="gt_pos_cash_variance_review.group_manager"/><button name="action_open_workflow" type="object" string="Submit Recount" context="{'default_operation': 'count'}" invisible="state not in ['recount']" groups="gt_pos_cash_variance_review.group_cashier,gt_pos_cash_variance_review.group_supervisor,gt_pos_cash_variance_review.group_manager"/><button name="action_open_workflow" type="object" string="Reopen" context="{'default_operation': 'reopen'}" invisible="state not in ['rejected']" groups="gt_pos_cash_variance_review.group_manager"/></header>
 <sheet><h1><field name="name"/></h1><group><group string="Source information"><field name="session_id"/><field name="config_id"/><field name="company_id"/><field name="closing_at"/><field name="direction"/><field name="attribution"/><field name="cashier_identity"/></group><group string="Official closing financial overview"><field name="currency_id" invisible="1"/><field name="opening"/><field name="expected"/><field name="actual"/><field name="variance"/><field name="absolute_variance"/><field name="tolerance"/><field name="classification"/></group></group>
 <notebook><page string="Investigation"><group><field name="owner_id"/><field name="reviewer_id"/><field name="reason_id"/><field name="explanation"/><field name="submission_id"/></group><field name="submission_ids" readonly="1"/></page>
 <page string="Financial Snapshot"><field name="snapshot_ids" readonly="1"/></page>
@@ -253,6 +253,7 @@
         <field name="reason_id"/>
         <field name="owner_id"/>
         <field name="reviewer_id"/>
+        <field name="classification"/>
         <field name="state"/>
       </list>
     </field>
@@ -288,5 +289,8 @@
         <filter name="by_closing_at_month" string="Closing At:Month" context="{'group_by': 'closing_at:month'}"/>
       </search>
     </field>
+  </record>
+  <record id="variance_review_capture_form" model="ir.ui.view">
+    <field name="active">False</field>
   </record>
 </odoo>
