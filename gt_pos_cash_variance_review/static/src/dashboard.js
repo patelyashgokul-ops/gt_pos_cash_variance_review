@@ -9,7 +9,6 @@ const { DateTime } = luxon;
 const MODEL = "gt.pos.cash.variance.analysis";
 export class CashVarianceDashboard extends Component {
     static template = "gt_pos_cash_variance_review.Dashboard";
-    static props = ["*"];
     setup() {
         this.orm = useService("orm");
         this.action = useService("action");
