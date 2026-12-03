@@ -280,7 +280,7 @@ class Review(models.Model):
                 captured_at=fields.Datetime.now(), captured_by_id=self.env.uid,
                 provenance=json.dumps(dict(adapter=data['provenance'], source=data['source']), default=str, sort_keys=True),
                 fingerprint=fingerprint))
-            super(Review, review).write(dict(snapshot_id=snapshot.id,
+            super(Review, review).write(dict(snapshot_id=snapshot.id, attribution=data['attribution'],
                 **{k: calculation[k] for k in ('state', 'classification', 'direction')}))
         return dict(supported=True, review=review, snapshot=snapshot, created=True)
 

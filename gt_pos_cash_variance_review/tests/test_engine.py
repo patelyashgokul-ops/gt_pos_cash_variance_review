@@ -294,3 +294,12 @@ class TestEngine(CashVarianceCase):
         self.cash_payment_method._create_payment_line(self.session, 50,
             self.company_data['default_account_receivable'], 'Already posted receivable')
         self.assertEqual(self.capture(50)['code'], 'unsupported_statement_counterpart')
+
+    def test_attribution_revision(self):
+        review, initial = self.sale_capture()
+        cashier = self.scoped_user('cashier')
+        self.order(10, user=cashier)
+        next_snapshot = self.capture(1010)['snapshot']
+        self.assertEqual(next_snapshot.revision, 2)
+        self.assertEqual(review.attribution, 'shared')
+        self.assertEqual(initial.expected, 1000)
