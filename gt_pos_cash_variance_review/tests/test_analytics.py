@@ -162,6 +162,10 @@ class TestAnalytics(CashVarianceCase):
         with self.assertRaises(AccessError): auditor.create({})
         self.assertEqual(len(auditor.search([('config_id','=',self.config.id)]).export_data(['name','variance'])['datas']),5)
         with self.assertRaises((ValueError,KeyError)): auditor.search([]).export_data(['variance_source'])
+        combined=self.scoped_user('auditor','p04_combined_unassigned',stores=False)
+        combined.sudo().write({'group_ids':[Command.link(self.env.ref(PREFIX+'group_manager').id),Command.link(self.env.ref(PREFIX+'group_config').id)]})
+        self.assertFalse(self.report.with_user(combined).search([]))
+        with self.assertRaises(AccessError):self.report.with_user(combined).dashboard_data(self.filters)
 
     def test_t210_t211_print(self):
         model=self.env['report.gt_pos_cash_variance_review.investigation_summary']

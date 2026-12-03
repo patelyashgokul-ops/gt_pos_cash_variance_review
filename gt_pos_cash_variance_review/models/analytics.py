@@ -82,9 +82,7 @@ class Analysis(models.Model):
                    THEN 'employee:' || (s.participant_employee_ids::jsonb->>0) END,
               CASE WHEN r.cashier_user_id IS NOT NULL THEN 'user:' || r.cashier_user_id::text END,
               'snapshot:' || s.id::text) ELSE s.attribution END AS cashier_key,
-            r.state, CASE WHEN s.variance=0 THEN 'matched'
-              WHEN round(abs(s.variance)::numeric/c.rounding::numeric)<=round(s.tolerance::numeric/c.rounding::numeric)
-              THEN 'within' ELSE 'required' END AS classification,
+            r.state, r.classification,
             CASE WHEN s.variance<0 THEN 'shortage' WHEN s.variance>0 THEN 'overage' ELSE 'matched' END AS direction,
             r.owner_id, r.reviewer_id,
             r.approved_at, COALESCE(sub.reason_label, 'Unassigned Reason') AS reason_label,
@@ -96,13 +94,12 @@ class Analysis(models.Model):
             s.variance AS net, abs(s.variance) AS absolute, abs(s.expected) AS denominator,
             1 AS captured, (s.variance=0)::int AS matched,
             (s.variance<0)::int AS shortage_sessions, (s.variance>0)::int AS overage_sessions,
-            (round(abs(s.variance)::numeric/c.rounding::numeric)<=round(s.tolerance::numeric/c.rounding::numeric))::int AS within,
-            (round(abs(s.variance)::numeric/c.rounding::numeric)>round(s.tolerance::numeric/c.rounding::numeric))::int AS required,
+            (r.classification IN ('matched','within'))::int AS within,
+            (r.classification='required')::int AS required,
             (r.state IN ('explanation','review','recount'))::int AS pending,
             (r.state='review')::int AS awaiting, (r.state='approved')::int AS approved,
             (r.state='rejected')::int AS rejected
           FROM gt_pos_cash_variance r
-          JOIN res_currency c ON c.id=r.currency_id
           JOIN LATERAL (SELECT * FROM gt_pos_cash_variance_snapshot sn
                         WHERE sn.review_id=r.id ORDER BY revision,id LIMIT 1) s ON true
           LEFT JOIN gt_pos_cash_variance_submission sub ON sub.id = CASE WHEN r.state='approved'
