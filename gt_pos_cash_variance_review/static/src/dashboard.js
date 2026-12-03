@@ -61,6 +61,7 @@ export class CashVarianceDashboard extends Component {
     async reset() { this.state.filters = {}; this.setPeriod("month"); await this.load(); }
     money(value, currencyId) { return formatMonetary(value, { currencyId }); }
     percent(value) { return value === null ? _t("N/A") : formatFloat(value, { digits: [16, 2] }) + "%"; }
+    datetime(value) { return DateTime.fromSQL(value, { zone: "UTC" }).setZone(this.state.data.timezone).toLocaleString(DateTime.DATETIME_SHORT); }
     async open(metric = "captured", currencyId = false, extra = {}, dimension = null) {
         const filters = { ...this.state.data.filters, ...extra };
         if (currencyId) { filters.currency_id = currencyId; }

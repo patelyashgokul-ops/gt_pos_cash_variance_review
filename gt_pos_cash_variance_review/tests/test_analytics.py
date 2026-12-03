@@ -242,3 +242,9 @@ class TestAnalytics(CashVarianceCase):
         # Authorized company membership does not implicitly authorize its stores;
         # inactive company context must also remain effective.
         with self.assertRaises(AccessError): self.report.dashboard_data(dict(self.filters,company_id=company.id))
+
+    def test_t206_context_cannot_forge_capture_receipt(self):
+        with self.assertRaises(AccessError):
+            self.env['pos.session'].with_context(default_variance_source='{}').create({'config_id':self.config.id})
+        with self.assertRaises(AccessError):
+            self.env['pos.config'].with_user(self.cashier).with_context(default_variance_enabled=True).create({'name':'Forged activation'})

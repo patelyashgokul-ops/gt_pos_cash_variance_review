@@ -14,7 +14,8 @@ class Config(models.Model):
     variance_user_ids = fields.Many2many('res.users', string='Authorized variance users', copy=False)
 
     def _check_variance_config(self, vals):
-        if set(vals) & {'variance_enabled', 'variance_tolerance', 'variance_user_ids'}:
+        protected = {'variance_enabled', 'variance_tolerance', 'variance_user_ids'}
+        if set(vals) & protected or any('default_' + name in self.env.context for name in protected):
             if not self.env.su and not self.env.user.has_group(PREFIX + 'group_config'):
                 raise AccessError('Variance configuration administrator required.')
 
