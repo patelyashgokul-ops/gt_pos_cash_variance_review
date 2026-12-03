@@ -313,18 +313,18 @@ class TestWorkflow(CashVarianceCase):
 
     def test_t132_attachment_unauthorized(self):
         evidence=self.env[ROOT+'.evidence'].browse(self.evidence())
-        with self.assertRaises(AccessError): evidence.attachment_id.with_user(self.cashier).read(['datas'])
+        with self.assertRaises(AccessError): evidence.attachment_id.with_user(self.cashier).read(['raw'])
 
     def test_t133_attachment_foreign_company(self):
         other=self.env['res.company'].sudo().create({'name':'Foreign attachment company'})
         user=self.scoped_user('manager','foreign_attachment',stores=False,company=other)
         att=self.env[ROOT+'.evidence'].browse(self.evidence()).attachment_id
-        with self.assertRaises(AccessError): att.with_user(user).read(['datas'])
+        with self.assertRaises(AccessError): att.with_user(user).read(['raw'])
 
     def test_t134_attachment_foreign_store(self):
         user=self.scoped_user('manager','foreign_store_attachment',stores=False)
         att=self.env[ROOT+'.evidence'].browse(self.evidence()).attachment_id
-        with self.assertRaises(AccessError): att.with_user(user).read(['datas'])
+        with self.assertRaises(AccessError): att.with_user(user).read(['raw'])
 
     def test_t135_token_bypass(self):
         from odoo.tools.misc import limited_field_access_token

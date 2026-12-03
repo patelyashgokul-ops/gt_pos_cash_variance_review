@@ -265,7 +265,7 @@ class Review(models.Model):
         if not raw or len(raw) > 20 * 1024 * 1024:
             raise ValidationError('Evidence must contain data and be at most 20 MB.')
         attachment = super(Attachment, self.env['ir.attachment'].sudo()).create(dict(name=name.strip(),
-            datas=data, res_model=ROOT, res_id=self.id, company_id=self.company_id.id, public=False, access_token=False))
+            raw=raw, res_model=ROOT, res_id=self.id, company_id=self.company_id.id, public=False, access_token=False))
         evidence = self.env[ROOT + '.evidence']._append(dict(review_id=self.id, company_id=self.company_id.id,
             name=name.strip(), description=description, attachment_id=attachment.id,
             uploaded_by_id=self.env.uid, uploaded_at=fields.Datetime.now(), checksum=hashlib.sha256(raw).hexdigest()))
@@ -582,7 +582,7 @@ class Wizard(models.TransientModel):
         if self.operation == 'assign':
             review.action_assign(self.owner_id.id, self.reviewer_id.id)
         elif self.operation == 'upload':
-            review.action_upload_evidence(self.filename, self.document.decode() if isinstance(self.document, bytes) else self.document, self.notes)
+            review.action_upload_evidence(self.filename, self.document.to_base64() if self.document else False, self.notes)
         elif self.operation == 'submit':
             review.action_submit_explanation(self.reason_id.id, self.notes, self.evidence_ids.ids)
         elif self.operation == 'count':
