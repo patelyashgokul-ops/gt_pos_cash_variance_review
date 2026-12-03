@@ -172,6 +172,8 @@ class TestEngine(CommonPosTest):
         review, snap = self.sale_capture()
         other = self.env['res.company'].sudo().create({'name': 'Other company'})
         user = self.scoped_user('manager', 'foreign_manager', company=other, stores=False)
+        user.sudo().write({'company_ids': [Command.set([self.env.company.id, other.id])]})
+        self.config.sudo().write({'variance_user_ids': [Command.link(user.id)]})
         for rec in [review, snap]:
             model = self.env[rec._name].with_user(user).with_context(allowed_company_ids=other.ids)
             self.assertFalse(model.search([('id', '=', rec.id)]))
@@ -314,3 +316,20 @@ class TestEngine(CommonPosTest):
     def test_closed_source_rejected(self):
         self.session.write({'state': 'closed'})
         self.assertEqual(self.capture()['code'], 'unsupported_session_state')
+
+    def test_reason_scope_preserved(self):
+        review, _ = self.sale_capture()
+        reason = self.env.ref('gt_pos_cash_variance_review.reason_0')
+        super(Review, review).write({'reason_id': reason.id})
+        with self.assertRaises(ValidationError):
+            reason.sudo().write({'company_id': self.env.company.id})
+
+    def test_count_alias_conflict(self):
+        result = self.engine._capture(self.session, {self.cash_payment_method.id: 0, str(self.cash_payment_method.id): 1})
+        self.assertEqual(result['code'], 'ambiguous_count')
+
+    def test_post_accounting_rejected(self):
+        # A foreign accounting counterpart cannot be mislabeled as cash movement.
+        self.cash_payment_method._create_payment_line(self.session, 50,
+            self.company_data['default_account_receivable'], 'Already posted receivable')
+        self.assertEqual(self.capture(50)['code'], 'unsupported_statement_counterpart')
