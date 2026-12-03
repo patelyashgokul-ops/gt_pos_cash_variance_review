@@ -1,0 +1,9 @@
+<odoo noupdate="1"><record id="sequence_review" model="ir.sequence"><field name="name">Cash variance review</field><field name="code">gt.pos.cash.variance</field><field name="prefix">CVR/</field><field name="padding">6</field></record>
+<record id="reason_0" model="gt.pos.cash.variance.reason"><field name="name">Incorrect Change</field><field name="code">INCORRECT_CHANGE</field></record>
+<record id="reason_1" model="gt.pos.cash.variance.reason"><field name="name">Counting Error</field><field name="code">COUNTING_ERROR</field></record>
+<record id="reason_2" model="gt.pos.cash.variance.reason"><field name="name">Unrecorded Cash Movement</field><field name="code">UNRECORDED_CASH_MOVEMENT</field></record>
+<record id="reason_3" model="gt.pos.cash.variance.reason"><field name="name">Refund Discrepancy</field><field name="code">REFUND_DISCREPANCY</field></record>
+<record id="reason_4" model="gt.pos.cash.variance.reason"><field name="name">Payment Method Error</field><field name="code">PAYMENT_METHOD_ERROR</field></record>
+<record id="reason_5" model="gt.pos.cash.variance.reason"><field name="name">Unexplained Shortage</field><field name="code">UNEXPLAINED_SHORTAGE</field></record>
+<record id="reason_6" model="gt.pos.cash.variance.reason"><field name="name">Other</field><field name="code">OTHER</field></record>
+</odoo>
