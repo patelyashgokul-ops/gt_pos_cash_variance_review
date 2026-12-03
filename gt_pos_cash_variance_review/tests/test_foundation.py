@@ -1,8 +1,9 @@
-from odoo.tests import TransactionCase, tagged
+from odoo.tests import tagged
+from odoo.addons.point_of_sale.tests.common import CommonPosTest
 from odoo.exceptions import AccessError
 
 @tagged('post_install', '-at_install')
-class TestFoundation(TransactionCase):
+class TestFoundation(CommonPosTest):
     def test_classifications(self):
         service = self.env['gt.pos.cash.variance']
         currency = self.env.ref('base.USD')
@@ -52,3 +53,10 @@ class TestFoundation(TransactionCase):
         for values in [{'state': 'approved'}, {'actual': 10}, {'session_id': 1}]:
             with self.assertRaises(AccessError):
                 review.write(values)
+
+    def test_backend_views(self):
+        review = self.env['gt.pos.cash.variance']
+        for kind in ['list', 'form', 'search']:
+            view = self.env.ref('gt_pos_cash_variance_review.review_' + kind)
+            result = review.get_view(view.id, kind)
+            self.assertTrue(result['arch'])
