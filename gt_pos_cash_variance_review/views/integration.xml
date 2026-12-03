@@ -1,0 +1,52 @@
+<odoo>
+    <record id="variance_session_form" model="ir.ui.view">
+        <field name="name">pos.session.cash.variance</field>
+        <field name="model">pos.session</field>
+        <field name="inherit_id" ref="point_of_sale.view_pos_session_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_open_cash_variance" type="object" class="oe_stat_button" icon="payments"
+                        groups="gt_pos_cash_variance_review.group_manager,gt_pos_cash_variance_review.group_supervisor,gt_pos_cash_variance_review.group_auditor"
+                        invisible="not variance_review_ids">
+                    <div class="o_stat_info"><span class="o_stat_text">Cash Variance</span></div>
+                </button>
+            </xpath>
+            <xpath expr="//sheet" position="inside">
+                <group string="Cash Variance Capture" groups="gt_pos_cash_variance_review.group_manager,gt_pos_cash_variance_review.group_supervisor,gt_pos_cash_variance_review.group_auditor">
+                    <field name="variance_review_ids" invisible="1"/>
+                    <field name="variance_capture_status" widget="badge"/>
+                    <field name="variance_capture_issue" invisible="variance_capture_status != 'issue'"/>
+                    <button name="action_retry_variance_capture" type="object" string="Recover Cash Variance"
+                            groups="gt_pos_cash_variance_review.group_manager" invisible="variance_capture_status != 'issue'"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+    <record id="variance_review_capture_form" model="ir.ui.view">
+        <field name="name">cash.variance.capture.form</field>
+        <field name="model">gt.pos.cash.variance</field>
+        <field name="inherit_id" ref="review_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='expected']" position="before">
+                <field name="config_id"/><field name="opening"/>
+                <field name="finalized"/><field name="direction"/>
+                <field name="attribution_source"/><field name="attribution_evidence"/>
+                <field name="participant_employee_ids" groups="gt_pos_cash_variance_review.group_manager,gt_pos_cash_variance_review.group_supervisor,gt_pos_cash_variance_review.group_auditor"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="variance_session_search" model="ir.ui.view">
+        <field name="name">pos.session.capture.search</field><field name="model">pos.session</field>
+        <field name="inherit_id" ref="point_of_sale.view_pos_session_search"/>
+        <field name="arch" type="xml"><xpath expr="//search" position="inside">
+            <filter name="variance_issues" string="Capture Issues" domain="[('variance_capture_status','=','issue')]" groups="gt_pos_cash_variance_review.group_manager,gt_pos_cash_variance_review.group_supervisor,gt_pos_cash_variance_review.group_auditor"/>
+        </xpath></field>
+    </record>
+    <record id="variance_review_capture_search" model="ir.ui.view">
+        <field name="name">cash.variance.capture.search</field><field name="model">gt.pos.cash.variance</field>
+        <field name="inherit_id" ref="review_search"/>
+        <field name="arch" type="xml"><xpath expr="//search" position="inside">
+            <filter name="single" string="Single Cashier" domain="[('attribution','=','single')]"/>
+        </xpath></field>
+    </record>
+</odoo>

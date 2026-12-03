@@ -82,6 +82,10 @@ class Review(models.Model):
     company_id = fields.Many2one('res.company', required=True, readonly=True, ondelete='restrict')
     currency_id = fields.Many2one('res.currency', required=True, readonly=True, ondelete='restrict')
     closing_at = fields.Datetime(readonly=True)
+    finalized = fields.Boolean(readonly=True, copy=False)
+    attribution_evidence = fields.Text(readonly=True)
+    attribution_source = fields.Char(readonly=True)
+    participant_employee_ids = fields.Json(readonly=True, help='Verified native employee record IDs at capture; no private HR data copied.')
     responsible_user_id = fields.Many2one('res.users', readonly=True)
     cashier_identity = fields.Char(readonly=True, help='Verified identity only; never inferred from session ownership.')
     cashier_user_id = fields.Many2one('res.users', readonly=True)
@@ -131,10 +135,25 @@ class Review(models.Model):
     def _authorize_capture(self, session):
         session.ensure_one()
         session.check_access('read')
+        if self.env.su:
+            return
         if session.company_id not in self.env.companies or self.env.user not in session.config_id.variance_user_ids:
             raise AccessError('Company and explicit store authorization required.')
         if not self.env.user.has_group(PREFIX + 'group_manager'):
             raise AccessError('Variance manager required for capture.')
+
+    @api.model
+    def _attribution_data(self, session, orders):
+        """Participation proves sharing, never exclusive physical custody."""
+        operators = orders.user_id.ids
+        employees = orders.mapped('employee_id') if 'employee_id' in orders._fields else None
+        if employees is not None:
+            if 'logged_employee_ids' in session._fields:
+                employees |= session.sudo().logged_employee_ids
+            employees = employees.sudo().exists().filtered(lambda e: e.company_id == session.company_id)
+        employee_ids = employees.ids if employees is not None else []
+        return dict(operators=sorted(operators), employees=sorted(employee_ids),
+                    attribution='shared' if len(operators) > 1 or len(employee_ids) > 1 else 'unknown')
 
     @api.model
     def _source_data(self, session, payment_method_closing=None):
@@ -169,6 +188,9 @@ class Review(models.Model):
         # suspense. Reject other accounting entries instead of calling them cash-in.
         # Narrow sudo read after company/store/role authorization, never a new ACL.
         journal = methods.sudo().journal_id
+        if (journal.company_id != session.company_id or
+                (journal.currency_id and journal.currency_id != session.currency_id)):
+            return {'supported': False, 'code': 'incompatible_cash_currency'}
         lines = session.sudo().bank_statement_line_ids
         if session.sudo().sale_move_ids or session.sudo().refund_move_ids or session.sudo().correction_move_ids:
             return {'supported': False, 'code': 'accounting_already_started'}
@@ -195,9 +217,8 @@ class Review(models.Model):
         if currency.compare_amounts(opening + native['payment_amount'] + cash_in - cash_out, expected):
             return {'supported': False, 'code': 'unreconciled_components'}
         orders = session._get_order_for_session_closing()
-        operators = orders.user_id.ids
-        employee_ids = orders.mapped('employee_id').ids if 'employee_id' in orders._fields else []
-        attribution = 'shared' if len(operators) > 1 or len(employee_ids) > 1 else 'unknown'
+        identity = self._attribution_data(session, orders)
+        operators, employee_ids, attribution = identity['operators'], identity['employees'], identity['attribution']
         return dict(supported=True, opening=currency.round(opening),
                     net_cash_payments=currency.round(native['payment_amount']),
                     cash_in=currency.round(cash_in), cash_out=currency.round(cash_out),
@@ -210,10 +231,10 @@ class Review(models.Model):
                     provenance='Native get_closing_control_data before accounting; explicit native closing payload count')
 
     @api.model
-    def _capture(self, session, payment_method_closing=None):
+    def _capture(self, session, payment_method_closing=None, _data=None):
         try:
             with self.env.cr.savepoint():
-                return self._capture_locked(session, payment_method_closing)
+                return self._capture_locked(session, payment_method_closing, _data=_data)
         except UniqueViolation as error:
             if error.diag.constraint_name in (
                     'gt_pos_cash_variance_session_unique',
@@ -226,7 +247,7 @@ class Review(models.Model):
             raise
 
     @api.model
-    def _capture_locked(self, session, payment_method_closing=None):
+    def _capture_locked(self, session, payment_method_closing=None, _data=None):
         """Controlled server-only service. Never accepts financial snapshot values.
 
         A session lock serializes review/revision creation. SQL constraints remain
@@ -249,7 +270,7 @@ class Review(models.Model):
         self.env['account.bank.statement.line'].invalidate_model()
         session.invalidate_recordset()
         session.config_id.invalidate_recordset()
-        data = self._source_data(session, payment_method_closing)
+        data = _data if _data is not None else self._source_data(session, payment_method_closing)
         if not data['supported']:
             return data
         service = self.sudo()
@@ -257,7 +278,7 @@ class Review(models.Model):
         if review:
             self.env.cr.execute('SELECT id FROM gt_pos_cash_variance WHERE id = %s FOR UPDATE', [review.id])
             review.invalidate_recordset()
-        tolerance = review.snapshot_id.tolerance if review else session.config_id.variance_tolerance
+        tolerance = review.snapshot_id.tolerance if review else data.get('tolerance', session.config_id.variance_tolerance)
         calculation = self._classify(session.currency_id, data['expected'], data['actual'], tolerance)
         financial = {k: data[k] for k in ('opening', 'net_cash_payments', 'cash_in', 'cash_out', 'expected', 'actual', 'count_available')}
         financial.update(tolerance=tolerance, variance=calculation['variance'], absolute_variance=calculation['absolute_variance'])
@@ -266,20 +287,28 @@ class Review(models.Model):
             existing = review.snapshot_ids.filtered(lambda snap: snap.fingerprint == fingerprint)
             if existing:
                 return dict(supported=True, review=review, snapshot=existing, created=False)
+            if review.finalized:
+                return dict(supported=False, code='finalized_source_integrity_exception')
         with self.env.cr.savepoint():
             if not review:
                 review = super(Review, service).create(dict(
                     name=self.env.ref(PREFIX + 'sequence_review').sudo().next_by_id(),
                     session_id=session.id, config_id=session.config_id.id, company_id=session.company_id.id, currency_id=session.currency_id.id,
                     closing_at=fields.Datetime.now(), attribution=data['attribution'],
+                    participant_employee_ids=data['source']['employees'],
+                    attribution_source='Native POS order employee relationships; no exclusive custody ledger',
+                    attribution_evidence=('Multiple verified order employees used this drawer; no individual allocation.' if data['attribution'] == 'shared' else 'Exclusive drawer custody cannot be established from native order operators, opening user or closing user.'),
                     **{k: calculation[k] for k in ('state', 'classification', 'direction')}))
             snapshots = self.env['gt.pos.cash.variance.snapshot'].sudo()
             snapshot = super(Snapshot, snapshots).create(dict(financial,
                 review_id=review.id, revision=max(review.snapshot_ids.mapped('revision'), default=0) + 1,
                 session_id=session.id, company_id=session.company_id.id, currency_id=session.currency_id.id,
-                captured_at=fields.Datetime.now(), captured_by_id=self.env.uid,
+                captured_at=data['source'].get('captured_at') or fields.Datetime.now(),
+                captured_by_id=data['source'].get('closing_user') or self.env.uid,
                 provenance=json.dumps(dict(adapter=data['provenance'], source=data['source']), default=str, sort_keys=True),
                 fingerprint=fingerprint))
+            super(Snapshot, snapshot).write({'attribution': data['attribution'], 'participant_employee_ids': data['source']['employees'],
+                                            'attribution_source': review.attribution_source, 'attribution_evidence': review.attribution_evidence})
             super(Review, review).write(dict(snapshot_id=snapshot.id, attribution=data['attribution'],
                 **{k: calculation[k] for k in ('state', 'classification', 'direction')}))
         return dict(supported=True, review=review, snapshot=snapshot, created=True)
@@ -321,6 +350,10 @@ class Snapshot(models.Model):
     captured_by_id = fields.Many2one('res.users', required=True, ondelete='restrict')
     provenance = fields.Text(required=True)
     fingerprint = fields.Char(required=True, index=True)
+    attribution = fields.Selection([('single', 'Verified single cashier'), ('shared', 'Shared cash drawer'), ('unknown', 'Unknown attribution')], readonly=True)
+    participant_employee_ids = fields.Json(readonly=True)
+    attribution_source = fields.Char(readonly=True)
+    attribution_evidence = fields.Text(readonly=True)
 
     @api.model_create_multi
     def create(self, vals_list):
