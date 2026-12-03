@@ -10,8 +10,8 @@
 <page string="Financial Snapshot"><field name="snapshot_ids" readonly="1"/></page>
 <page string="Cashier Attribution"><group><field name="attribution_source"/><field name="attribution_evidence"/><field name="cashier_user_id"/><field name="responsible_user_id"/><field name="participant_employee_ids"/></group></page>
 <page string="Evidence"><field name="evidence_ids" readonly="1"/></page>
-<page string="Recount History"><div class="alert alert-info">Recount observations do not change the original POS closing variance or indicate recovery of cash.</div><field name="recount_ids" readonly="1"/></page>
-<page string="Approval History"><div class="alert alert-info">Approval accepts the documented investigation. It does not establish misconduct, liability, cash recovery or authorize a salary deduction.</div><group><field name="approved_by_id"/><field name="approved_at"/></group><field name="decision_ids" readonly="1"/></page>
+<page string="Recount History"><div class="alert alert-info" role="status">Recount observations do not change the original POS closing variance or indicate recovery of cash.</div><field name="recount_ids" readonly="1"/></page>
+<page string="Approval History"><div class="alert alert-info" role="status">Approval accepts the documented investigation. It does not establish misconduct, liability, cash recovery or authorize a salary deduction.</div><group><field name="approved_by_id"/><field name="approved_at"/></group><field name="decision_ids" readonly="1"/></page>
 <page string="Audit Trail"><field name="event_ids" readonly="1"/></page></notebook></sheet><activity/></form>
     </field>
   </record>

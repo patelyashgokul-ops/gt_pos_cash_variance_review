@@ -3,10 +3,12 @@ import base64
 import hashlib
 import json
 import math
+import logging
 from functools import wraps
+from psycopg2 import OperationalError
 
 from odoo import api, fields, models
-from odoo.exceptions import AccessError, ValidationError, UserError
+from odoo.exceptions import AccessError, ValidationError, UserError, ConcurrencyError
 from .foundation import PREFIX, Review as CapturedReview
 
 ROOT = 'gt.pos.cash.variance'
@@ -157,8 +159,10 @@ class Review(models.Model):
     # Preserve Phase 1/2 database state codes and their established display labels.
     _inherit = [ROOT, 'mail.thread', 'mail.activity.mixin']
     owner_id = fields.Many2one('res.users', readonly=True, ondelete='restrict', string='Investigation owner')
-    submission_id = fields.Many2one(ROOT + '.submission', readonly=True, ondelete='restrict')
-    submission_ids = fields.One2many(ROOT + '.submission', 'review_id')
+    submission_id = fields.Many2one(ROOT + '.submission', readonly=True, ondelete='restrict', string='Current submitted revision')
+    submission_ids = fields.One2many(ROOT + '.submission', 'review_id', string='Submitted revisions')
+    submitted_reason_label = fields.Char(related='submission_id.reason_label', string='Submitted reason')
+    submitted_reason_code = fields.Char(related='submission_id.reason_code', string='Submitted reason code')
     evidence_ids = fields.One2many(ROOT + '.evidence', 'review_id')
     recount_ids = fields.One2many(ROOT + '.recount', 'review_id')
     event_ids = fields.One2many(ROOT + '.event', 'review_id')
@@ -498,6 +502,31 @@ class Reason(models.Model):
 class Session(models.Model):
     _inherit = 'pos.session'
 
+    def _sync_capture_activity(self):
+        kind = self.env.ref(PREFIX+'activity_capture_issue')
+        activities = self.env['mail.activity'].sudo().search([('res_model','=','pos.session'),('res_id','=',self.id),('activity_type_id','=',kind.id)])
+        activities.unlink()
+        if self.sudo().variance_status_receipt == 'issue':
+            users = self.config_id.sudo().variance_user_ids.filtered(lambda u: u.active and
+                self.company_id in u.company_ids and any(u.has_group(PREFIX+'group_'+r) for r in ('manager','supervisor'))).sorted('id')
+            if users:
+                self.env['mail.activity'].sudo().with_context(mail_activity_quick_update=True).create(dict(
+                    res_model_id=self.env['ir.model']._get_id('pos.session'),res_id=self.id,
+                    activity_type_id=kind.id,user_id=users[0].id,summary='Cash capture issue requires investigation',date_deadline=fields.Date.context_today(self)))
+
+    def close_session_from_ui(self, payment_method_closing=None):
+        result = super().close_session_from_ui(payment_method_closing)
+        if result.get('status') and self.sudo().variance_status_receipt:
+            # A notification failure must not change native closing behavior.
+            try:
+                with self.env.cr.savepoint():
+                    self._sync_capture_activity()
+            except (ConcurrencyError, OperationalError):
+                raise
+            except Exception:
+                logging.getLogger(__name__).exception('Unable to schedule capture issue activity for session %s', self.id)
+        return result
+
     def _variance_finalize(self, data):
         result = super()._variance_finalize(data)
         if result:
@@ -520,6 +549,7 @@ class Session(models.Model):
         if review:
             review._event('capture_recovery_attempted')
             review._event('capture_recovery_completed')
+        self._sync_capture_activity()
         return result
 
 

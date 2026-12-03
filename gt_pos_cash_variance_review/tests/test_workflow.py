@@ -20,8 +20,14 @@ class TestWorkflow(CashVarianceCase):
         self.cashier = self.scoped_user('cashier', 'phase3_cashier')
         self.auditor = self.scoped_user('auditor', 'phase3_auditor')
         self.config.sudo().variance_tolerance = 5
-        self.order(600, user=self.investigator)
-        self.order(400, user=self.cashier)
+        first = self.order(600, user=self.investigator)
+        second = self.order(400, user=self.cashier)
+        self.participants = self.env['hr.employee'] if 'hr.employee' in self.env else None
+        if 'employee_id' in first._fields:
+            for order, user in [(first,self.investigator),(second,self.cashier)]:
+                employee = self.env['hr.employee'].sudo().create({'name':user.name, 'user_id':user.id, 'company_id':self.env.company.id})
+                order.sudo().employee_id = employee
+                self.participants |= employee
         self.assertTrue(self.session.close_session_from_ui({str(self.cash_payment_method.id): 950})['status'])
         self.review = self.engine.search([('session_id', '=', self.session.id)])
         self.case = self.review.with_user(self.investigator)
@@ -390,6 +396,8 @@ class TestWorkflow(CashVarianceCase):
 
     def test_t147_archival_history(self):
         sub=self.submit(); self.decide()
+        if self.participants:
+            self.participants.sudo().active=False
         self.investigator.sudo().active=False
         self.manager.sudo().active=False
         self.assertEqual(sub.with_user(self.auditor).author_id.id,self.investigator.id)
@@ -443,8 +451,12 @@ class TestWorkflow(CashVarianceCase):
         self.assertEqual(self.review.state,'review')
 
     def test_t156_no_independent_manager(self):
+        self.investigator.sudo().write({'group_ids':[Command.link(self.env.ref(PREFIX+'group_manager').id)]})
+        self.review.with_user(self.manager).action_assign(self.investigator.id,self.investigator.id)
+        self.manager.sudo().active=False
+        self.other_manager.sudo().active=False
         self.submit()
-        self.review.with_user(self.manager).action_assign(self.investigator.id)
+        with self.assertRaises(AccessError): self.decide(user=self.investigator)
         self.assertEqual(self.review.state,'review')
         self.assertFalse(self.review.approved_at)
 

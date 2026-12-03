@@ -34,12 +34,16 @@ class TestFoundation(CommonPosTest):
         config = self.env['pos.config'].create({'name': 'Variance security fixture'})
         config.with_user(manager).write({'variance_enabled': True, 'variance_tolerance': 5})
         self.assertTrue(config.variance_enabled)
+        ordinary = self.env['res.users'].create({
+            'name': 'Unprivileged variance config user', 'login': 'cvr_no_config_permission',
+            'group_ids': [Command.set([self.env.ref('point_of_sale.group_pos_user').id])],
+        })
         with self.assertRaises(ValidationError), self.cr.savepoint():
             config.with_user(manager).write({'variance_tolerance': -1})
         with self.assertRaises(AccessError):
-            config.with_user(self.env.ref('base.user_admin')).write({'variance_tolerance': 2})
+            config.with_user(ordinary).write({'variance_tolerance': 2})
         with self.assertRaises(AccessError):
-            self.env['pos.config'].with_user(self.env.ref('base.user_admin')).create({'name': 'Forbidden import/create', 'variance_enabled': True})
+            self.env['pos.config'].with_user(ordinary).create({'name': 'Forbidden import/create', 'variance_enabled': True})
 
     def test_snapshot_mutation_guards(self):
         snapshot = self.env['gt.pos.cash.variance.snapshot']
