@@ -27,6 +27,7 @@ class Config(models.Model):
     def write(self, vals):
         self._check_variance_config(vals)
         if set(vals) & {'company_id', 'currency_id'}:
+            self.check_access('write')
             if self.env['gt.pos.cash.variance'].sudo().search_count([('config_id', 'in', self.ids)]):
                 raise ValidationError('Historical review company and currency cannot be changed.')
         return super().write(vals)
@@ -56,12 +57,14 @@ class Reason(models.Model):
     evidence_required = fields.Boolean()
 
     def write(self, vals):
+        self.check_access('write')
         if 'company_id' in vals and self.env['gt.pos.cash.variance'].sudo().search_count([('reason_id', 'in', self.ids)]):
             if any(reason.company_id.id != vals['company_id'] for reason in self):
                 raise ValidationError('Historical reason scope cannot be changed.')
         return super().write(vals)
 
     def unlink(self):
+        self.check_access('unlink')
         if self.env['gt.pos.cash.variance'].sudo().search_count([('reason_id', 'in', self.ids)]):
             raise ValidationError('Archive reasons referenced by reviews.')
         return super().unlink()
@@ -346,6 +349,7 @@ class PosSession(models.Model):
 
     def write(self, vals):
         if set(vals) & {'config_id', 'currency_id'}:
+            self.check_access('write')
             if self.env['gt.pos.cash.variance'].sudo().search_count([('session_id', 'in', self.ids)]):
                 raise ValidationError('A captured session cannot be reassigned to another store or currency.')
         return super().write(vals)
