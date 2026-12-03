@@ -93,7 +93,7 @@ class TestEngine(CashVarianceCase):
             self.assertIn(expected, definitions)
         from psycopg2 import IntegrityError
         with self.assertRaises(IntegrityError), self.cr.savepoint():
-            self.env.cr.execute("INSERT INTO gt_pos_cash_variance (name, session_id, currency_id, config_id, company_id) VALUES ('Duplicate', %s, %s, %s, %s)", [self.session.id, self.session.currency_id.id, self.config.id, self.env.company.id])
+            self.env.cr.execute("INSERT INTO gt_pos_cash_variance (name, session_id, currency_id, config_id, company_id, attribution) VALUES ('Duplicate', %s, %s, %s, %s, 'unknown')", [self.session.id, self.session.currency_id.id, self.config.id, self.env.company.id])
 
     def test_t20_equivalent_snapshot(self):
         review, snap = self.sale_capture()

@@ -10,7 +10,8 @@ from .foundation import PREFIX, Review
 
 _logger = logging.getLogger(__name__)
 READERS = ','.join(PREFIX + 'group_' + role for role in ('manager', 'supervisor', 'auditor'))
-PROTECTED = {'variance_source', 'variance_capture_status', 'variance_capture_issue'}
+PROTECTED = {'variance_source', 'variance_capture_status', 'variance_capture_issue',
+             'variance_status_receipt', 'variance_issue_receipt'}
 
 
 class Session(models.Model):
@@ -18,10 +19,23 @@ class Session(models.Model):
 
     # Recovery evidence never has a public write path, including sudo/import.
     variance_source = fields.Text(readonly=True, copy=False, groups='base.group_no_one')
+    variance_status_receipt = fields.Selection([('complete', 'Captured'), ('issue', 'Capture Issue')], readonly=True, copy=False, groups='base.group_no_one')
+    variance_issue_receipt = fields.Char(readonly=True, copy=False, groups='base.group_no_one')
     variance_capture_status = fields.Selection([
-        ('complete', 'Captured'), ('issue', 'Capture Issue')], readonly=True, copy=False, groups=READERS)
-    variance_capture_issue = fields.Char(readonly=True, copy=False, groups=READERS)
+        ('complete', 'Captured'), ('issue', 'Capture Issue')], compute='_compute_variance_issue', search='_search_variance_issue', groups=READERS)
+    variance_capture_issue = fields.Char(compute='_compute_variance_issue', groups=READERS)
     variance_review_ids = fields.One2many('gt.pos.cash.variance', 'session_id', groups=READERS)
+
+    @api.depends_context('uid', 'company')
+    def _compute_variance_issue(self):
+        for session in self:
+            allowed = self.env.su or (session.company_id in self.env.companies and self.env.user in session.config_id.variance_user_ids)
+            session.variance_capture_status = session.sudo().variance_status_receipt if allowed else False
+            session.variance_capture_issue = session.sudo().variance_issue_receipt if allowed else False
+
+    def _search_variance_issue(self, operator, value):
+        return [('variance_status_receipt', operator, value), ('config_id.variance_user_ids', 'in', [self.env.uid]),
+                ('company_id', 'in', self.env.companies.ids)]
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -39,7 +53,10 @@ class Session(models.Model):
         return super().write(vals)
 
     def _variance_write(self, vals):
-        return super(Session, self.sudo()).write(vals)
+        vals = {({'variance_capture_status': 'variance_status_receipt', 'variance_capture_issue': 'variance_issue_receipt'}.get(key, key)): value for key, value in vals.items()}
+        result = super(Session, self.sudo()).write(vals)
+        self.invalidate_recordset(['variance_capture_status', 'variance_capture_issue'])
+        return result
 
     def _variance_scope(self, manager=False):
         self.ensure_one()
