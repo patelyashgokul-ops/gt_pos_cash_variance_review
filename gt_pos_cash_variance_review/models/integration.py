@@ -11,7 +11,8 @@ from .foundation import PREFIX, Review
 _logger = logging.getLogger(__name__)
 READERS = ','.join(PREFIX + 'group_' + role for role in ('manager', 'supervisor', 'auditor'))
 PROTECTED = {'variance_source', 'variance_capture_status', 'variance_capture_issue',
-             'variance_status_receipt', 'variance_issue_receipt', 'variance_recovery_at', 'variance_last_issue'}
+             'variance_status_receipt', 'variance_issue_receipt', 'variance_recovery_at', 'variance_last_issue',
+             'variance_recovery_receipt_at', 'variance_last_issue_receipt', 'variance_health_state', 'variance_recovery_available'}
 
 
 class Session(models.Model):
@@ -21,26 +22,68 @@ class Session(models.Model):
     variance_source = fields.Text(readonly=True, copy=False, groups='base.group_no_one')
     variance_status_receipt = fields.Selection([('complete', 'Captured'), ('issue', 'Capture Issue')], readonly=True, copy=False, groups='base.group_no_one')
     variance_issue_receipt = fields.Char(readonly=True, copy=False, groups='base.group_no_one')
-    variance_recovery_at = fields.Datetime(string='Latest Committed Recovery Attempt', readonly=True, copy=False, groups=READERS,
+    variance_recovery_receipt_at = fields.Datetime(readonly=True, copy=False, groups='base.group_no_one')
+    variance_last_issue_receipt = fields.Char(readonly=True, copy=False, groups='base.group_no_one')
+    variance_recovery_at = fields.Datetime(string='Latest Committed Recovery Attempt', compute='_compute_variance_issue', search='_search_variance_recovery', groups=READERS,
         help='Successful committed recovery only. Failed requests roll back; consult authorized server logs for unsuccessful attempts.')
-    variance_last_issue = fields.Char(string='Last Recorded Capture Diagnostic', readonly=True, copy=False, groups=READERS,
+    variance_last_issue = fields.Char(string='Last Recorded Capture Diagnostic', compute='_compute_variance_issue', groups=READERS,
         help='Preserved diagnostic category after successful recovery. Older resolved captures without this evidence remain unavailable.')
+    variance_recovery_available = fields.Boolean(compute='_compute_variance_issue', groups=READERS)
+    variance_health_state = fields.Selection([('captured','Captured'),('resolved','Resolved diagnostic'),
+        ('missing','Missing reliable count'),('pending','Pending recovery'),('failed','Source capture failed'),
+        ('unsupported','Unsupported or unreliable source')], string='Capture / Recovery Status', compute='_compute_variance_issue', groups=READERS)
     variance_capture_status = fields.Selection([
         ('complete', 'Captured'), ('issue', 'Capture Issue')], compute='_compute_variance_issue', search='_search_variance_issue', groups=READERS)
-    variance_capture_issue = fields.Char(compute='_compute_variance_issue', groups=READERS)
+    variance_capture_issue = fields.Char(compute='_compute_variance_issue', search='_search_variance_issue_code', groups=READERS)
     variance_review_ids = fields.One2many('gt.pos.cash.variance', 'session_id', groups=READERS)
 
     @api.depends_context('uid', 'company')
     def _compute_variance_issue(self):
         for session in self:
             allowed = self.env.su or (session.company_id in self.env.companies and self.env.user in session.config_id.variance_user_ids)
-            session.variance_capture_status = session.sudo().variance_status_receipt if allowed else False
-            session.variance_capture_issue = session.sudo().variance_issue_receipt if allowed else False
+            receipt = session.sudo()
+            status = receipt.variance_status_receipt if allowed else False
+            code = receipt.variance_issue_receipt if allowed else False
+            recovery = receipt.variance_recovery_receipt_at if allowed else False
+            available = bool(receipt.variance_source) if allowed else False
+            session.variance_capture_status = status
+            session.variance_capture_issue = code
+            session.variance_recovery_at = recovery
+            session.variance_last_issue = receipt.variance_last_issue_receipt if allowed else False
+            session.variance_recovery_available = available
+            health = False
+            if status == 'complete':
+                health = 'resolved' if recovery else 'captured'
+            elif status == 'issue':
+                health = ('missing' if code in ('count_unavailable','invalid_count','ambiguous_count') else
+                          'pending' if available else 'failed' if code == 'source_capture_failed' else 'unsupported')
+            session.variance_health_state = health
+
+    def _auto_init(self):
+        result = super()._auto_init()
+        # Preserve known Phase 4 development metadata while moving it behind
+        # scoped computed projections. No amounts/history are reconstructed.
+        self.env.cr.execute("SELECT column_name FROM information_schema.columns WHERE table_name='pos_session' AND column_name IN ('variance_recovery_at','variance_last_issue')")
+        legacy = {row[0] for row in self.env.cr.fetchall()}
+        if 'variance_recovery_at' in legacy:
+            self.env.cr.execute('UPDATE pos_session SET variance_recovery_receipt_at=variance_recovery_at WHERE variance_recovery_receipt_at IS NULL AND variance_recovery_at IS NOT NULL')
+        if 'variance_last_issue' in legacy:
+            self.env.cr.execute('UPDATE pos_session SET variance_last_issue_receipt=variance_last_issue WHERE variance_last_issue_receipt IS NULL AND variance_last_issue IS NOT NULL')
+        return result
 
     def _search_variance_issue(self, operator, value):
         # Search the private receipt only within the caller's explicit scope.
         # Returning IDs keeps the outer native session record rules effective.
-        matches = self.sudo().search([('variance_status_receipt', operator, value),
+        return self._search_variance_receipt('variance_status_receipt', operator, value)
+
+    def _search_variance_issue_code(self, operator, value):
+        return self._search_variance_receipt('variance_issue_receipt', operator, value)
+
+    def _search_variance_recovery(self, operator, value):
+        return self._search_variance_receipt('variance_recovery_receipt_at', operator, value)
+
+    def _search_variance_receipt(self, field, operator, value):
+        matches = self.sudo().search([(field, operator, value),
             ('config_id.variance_user_ids', 'in', [self.env.uid]), ('company_id', 'in', self.env.companies.ids)])
         return [('id', 'in', matches.ids)]
 
@@ -61,9 +104,11 @@ class Session(models.Model):
         return super().write(vals)
 
     def _variance_write(self, vals):
-        vals = {({'variance_capture_status': 'variance_status_receipt', 'variance_capture_issue': 'variance_issue_receipt'}.get(key, key)): value for key, value in vals.items()}
+        vals = {({'variance_capture_status': 'variance_status_receipt', 'variance_capture_issue': 'variance_issue_receipt',
+                  'variance_recovery_at': 'variance_recovery_receipt_at', 'variance_last_issue': 'variance_last_issue_receipt'}.get(key, key)): value for key, value in vals.items()}
         result = super(Session, self.sudo()).write(vals)
-        self.invalidate_recordset(['variance_capture_status', 'variance_capture_issue'])
+        self.invalidate_recordset(['variance_capture_status', 'variance_capture_issue', 'variance_recovery_at',
+                                  'variance_last_issue', 'variance_health_state', 'variance_recovery_available'])
         return result
 
     def _variance_scope(self, manager=False):

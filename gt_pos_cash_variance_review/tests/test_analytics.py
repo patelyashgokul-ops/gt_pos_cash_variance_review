@@ -288,6 +288,8 @@ class TestAnalytics(CashVarianceCase):
         preliminary=self.capture(950)
         self.assertFalse(preliminary['review'].finalized)
         self.assertFalse(self.report.search([('session_id','=',self.session.id)]))
+        with self.assertRaises(ValidationError):
+            self.env['report.gt_pos_cash_variance_review.investigation_summary'].with_user(self.manager)._get_report_values([preliminary['review'].id])
         self.assertTrue(self.session.close_session_from_ui({str(self.cash_payment_method.id):975})['status'])
         case=self.engine.search([('session_id','=',self.session.id)])
         self.assertEqual(len(case.snapshot_ids),2)
@@ -299,3 +301,5 @@ class TestAnalytics(CashVarianceCase):
             preliminary['snapshot'].variance,case.snapshot_id.variance,row.variance,values['originals'][case.id].variance)
         self.assertEqual(row.variance,-25)
         self.assertEqual(values['originals'][case.id],case.snapshot_id)
+        self.assertEqual(self.metric()['captured'],6)
+        self.assertEqual(self.metric()['shortage'],93)

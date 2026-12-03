@@ -224,6 +224,15 @@ class TestIntegration(CashVarianceCase):
         self.assertEqual(self.session.sudo().variance_capture_status, 'complete')
         self.assertTrue(self.session.sudo().variance_recovery_at)
         self.assertEqual(self.session.sudo().variance_last_issue, 'review_persistence_failed')
+        self.assertEqual(self.session.sudo().variance_health_state, 'resolved')
+        unassigned=self.scoped_user('manager','unassigned_health',stores=False)
+        try:
+            metadata=self.session.with_user(unassigned).read(['variance_recovery_at','variance_last_issue'])[0]
+        except AccessError:
+            pass
+        else:
+            self.assertFalse(metadata['variance_recovery_at'])
+            self.assertFalse(metadata['variance_last_issue'])
         self.assertEqual(self.engine.search([('session_id', '=', self.session.id)]).variance, -25)
         self.assertEqual(self.session.sudo().bank_statement_line_ids.ids, original_lines)
 
