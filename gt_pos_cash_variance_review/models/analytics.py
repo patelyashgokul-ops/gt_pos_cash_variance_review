@@ -209,6 +209,8 @@ class Analysis(models.Model):
             value = f.get(key, 0)
             if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
                 raise ValidationError(self.env._('Recurring variance thresholds must be finite non-negative numbers.'))
+            if key != 'min_shortage_amount' and int(value) != value:
+                raise ValidationError(self.env._('Session count thresholds must be whole numbers.'))
             f[key] = value
         return f, domain, stores, tz
 
@@ -231,6 +233,7 @@ class Analysis(models.Model):
         m['absolute_variance_rate'] = 100 * m['absolute'] / m['denominator'] if m['denominator'] else None
         m['accuracy'] = max(0, 100 - m['absolute_variance_rate']) if m['denominator'] else None
         m['average_absolute'] = m['absolute'] / m['captured'] if m['captured'] else None
+        m['discrepancy_sessions'] = m['shortage_sessions'] + m['overage_sessions']
         return m
 
     @api.model

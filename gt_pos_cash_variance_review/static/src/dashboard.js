@@ -79,6 +79,9 @@ export class CashVarianceDashboard extends Component {
         for (const key of ["attribution", "classification", "state"]) { if (f[key]) { labels.push(this.label(key, f[key])); } }
         return labels.join(" · ");
     }
+    get filterSpecs() { return [["company_id", _t("Company"), "companies"], ["config_id", _t("Store / Register"), "stores"], ["cashier_user_id", _t("Verified cashier"), "cashiers"], ["currency_id", _t("Currency"), "currencies"]]; }
+    get selectionSpecs() { return [["attribution", _t("Attribution")], ["classification", _t("Classification")], ["state", _t("Investigation state")]]; }
+    get tabs() { return [["stores", _t("Store Analysis")], ["cashiers", _t("Cashier Analysis")], ["reasons", _t("Recorded Reasons")], ["statuses", _t("Investigation Status")]]; }
     get rows() {
         const rows = [...(this.state.data?.[this.state.tab] || [])];
         const f = this.state.data?.filters;
