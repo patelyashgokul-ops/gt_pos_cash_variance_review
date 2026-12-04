@@ -23,6 +23,7 @@
  'installable': True,
  'price': 99.0,
  'currency': 'USD',
+ 'images': ['static/description/banner.png'],
  'assets': {'web.assets_backend': ['gt_pos_cash_variance_review/static/src/dashboard.js',
                                    'gt_pos_cash_variance_review/static/src/dashboard.xml',
                                    'gt_pos_cash_variance_review/static/src/dashboard.scss']},
