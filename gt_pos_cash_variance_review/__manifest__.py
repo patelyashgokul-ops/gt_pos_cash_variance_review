@@ -3,6 +3,7 @@
  'version': '20.0.1.0.0',
  'category': 'Sales/Point of Sale',
  'author': 'Golok Technology',
+ 'live_test_url': 'https://mail.google.com/mail/?view=cm&fs=1&to=patelyash.gokul%40gmail.com&su=Schedule%20Demo%20-%20POS%20Cash%20Variance%20Review',
  'support': 'patelyash.gokul@gmail.com',
  'license': 'OPL-1',
  'depends': ['point_of_sale'],
